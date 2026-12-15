@@ -1,15 +1,8 @@
 # TellyGrid technical notes
 
-Background, architecture, provider routing and the guide pipeline. For the latest verified state see [the handoff notes](HANDOFF-2026-09-27.md).
+For installation and known issues, start with the [setup guide](../README.md#setup). The [September handoff](HANDOFF-2026-09-27.md) records earlier development and test results.
 
-## Download
-
-[Download the newest TellyGrid alpha for Android TV](https://github.com/lozza/TellyGrid/releases)
-
-This first public build is a sideloading preview signed with a development key. A
-future production-signed release may require the preview to be uninstalled first.
-See [all releases](https://github.com/lozza/TellyGrid/releases) for release notes and
-newer builds.
+[Alpha 8.4 release notes](https://github.com/lozza/TellyGrid/releases/tag/v0.8.4-alpha.8.4)
 
 TellyGrid is a source-available guide-and-launcher for Android TV/Google TV. It presents BBC, ITV,
 Channel 4, 5, NOW, and discovery+ channels in one remote-friendly screen. On devices
@@ -60,6 +53,10 @@ one when the XMLTV feed supplies a verified
 not supply those discovery identifiers, so title-only rows continue to use the live
 channel/app fallback; TellyGrid does not guess an episode from its title.
 
+### TiviMate in alpha 8.4
+
+If TiviMate publishes Android TV channel rows, TellyGrid can show those channels on Home and in the Guide. Selecting one uses the link TiviMate publishes. If the installed version publishes no channels, the Guide shows a TiviMate entry that opens the app. Opening TiviMate from TellyGrid can also add a Resume TiviMate card to Watch Next.
+
 ## Feasibility
 
 | Provider/content | Unified guide | MVP playback | Direct playback in this app |
@@ -105,11 +102,7 @@ button override", which listens for the remote's Home key and brings TellyGrid t
 the front (`playback/HomeOverrideAccessibilityService.kt`). Without it, Home opens the
 stock launcher.
 
-Since alpha 8 the service is required. On first launch, and whenever the TV turns it
-off again, `ui/HomeOverrideSetupScreen.kt` blocks the launcher with step-by-step
-instructions and an "Open Accessibility settings" button. TellyGrid never switches the
-service on itself. If the TV kills TellyGrid's process, the first Home press afterwards
-can briefly show the stock launcher.
+The setup screen offers **Skip for now**. With the override off, the TV handles the Home button as usual. You can return to setup from **Settings → Home override**. On Android 13 and later, a sideloaded build may need **Allow restricted settings** before Android lets you enable the service. The player enables it in Accessibility settings. If the TV kills TellyGrid's process, the next Home press can briefly show the stock launcher. [Home override setup](../README.md#setup)
 
 ### Remote buttons
 
@@ -217,10 +210,7 @@ Important boundaries:
 - Treat direct playback as a server-authorised capability. Media3 supports Widevine,
   but technical DRM support does not grant content rights.
 - Authentication stays inside provider apps. Do not collect provider credentials.
-- The Home button override is the only accessibility service. It is required, and
-  TellyGrid shows a setup screen until the user turns it on themselves. It must stay
-  narrowly scoped to the Home key and buttons the user has mapped, and fully disclosed. Do not enable it
-  programmatically or expand it into general screen inspection.
+- The Home override is optional. The setup screen explains how the service handles the Home key and any buttons the player maps. Players enable it themselves in Accessibility settings.
 
 ## Project map
 
@@ -232,7 +222,7 @@ Important boundaries:
 - `ui/NativeTvPlayerScreen.kt`: in-app Android `TvView`; Back resets it and restores the guide.
 - `playback/AppHandoffLauncher.kt`: supported channel link → selected/detected app fallback.
 - `ui/ProviderSetupScreen.kt`: D-pad provider-to-app mapping for OEM/Freeview Play builds.
-- `ui/HomeOverrideSetupScreen.kt`: required setup screen for the Home button override.
+- `ui/HomeOverrideSetupScreen.kt`: setup and skip options for the Home button override.
 - `ui/RemoteButtonsScreen.kt`: Settings → Remote buttons.
 - `data/FavouriteShows.kt`: saved Favourites.
 - `update/AppUpdater.kt`: in-app updates from GitHub Releases.

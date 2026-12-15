@@ -1,9 +1,12 @@
 # TellyGrid
 
-**A UK home screen for Android TV: recommendations from your apps, a live TV guide, and one click straight to the show.**
+TellyGrid brings UK TV listings and recommendations from your apps together on Android TV and Google TV. You can browse what's on, save shows to Favourites and open the channel or programme through the app or tuner that carries it.
 
-[![Android APK](https://github.com/lozza/TellyGrid/actions/workflows/android.yml/badge.svg)](https://github.com/lozza/TellyGrid/actions/workflows/android.yml)
-[![Live guide](https://github.com/lozza/TellyGrid/actions/workflows/guide.yml/badge.svg)](https://github.com/lozza/TellyGrid/actions/workflows/guide.yml)
+## Download alpha 8.4
+
+[Download the APK](https://github.com/lozza/TellyGrid/releases/download/v0.8.4-alpha.8.4/TellyGrid-0.8.4-alpha.8.4.apk) · [Release notes](https://github.com/lozza/TellyGrid/releases/tag/v0.8.4-alpha.8.4)
+
+You'll need Android TV or Google TV running Android 8 or later. Alpha 8.4 fixes a crash when you press Down from the Guide's date strip and adds TiviMate support.
 
 ![TellyGrid Home on Android TV](docs/screenshots/home.png)
 
@@ -13,48 +16,39 @@
 | **Apps** | **Settings** |
 | ![Installed apps](docs/screenshots/apps.png) | ![Settings](docs/screenshots/settings.png) |
 
-## Download
+## What works
 
-**[Get the latest APK from Releases](https://github.com/lozza/TellyGrid/releases/latest)** and sideload it onto your Android TV or Google TV.
-
-This is an early test version, so far tested on a Philips Android 11 Freeview Play TV. Please report problems in [Issues](https://github.com/lozza/TellyGrid/issues).
-
-## What it does
-
-- **Home** shows a rotating banner and rows of recommendations published by your apps (Netflix, Disney+, Prime Video, Jellyfin, Stremio, Pluto TV and more), plus BBC iPlayer's most popular episodes. Picking one opens that exact title.
-- **Watch next** lists what you were watching most recently, and you choose which apps can add to it.
-- **Guide** is a time-grid guide for Freeview, NOW, discovery+, Pluto TV and TNT Sports channels. Selecting a channel opens it live, using the TV's tuner for Freeview.
-- **Favourites** works like a Sky or Virgin record list. Hold OK on a show, or press Record, to save it. Guide favourites follow the series on any channel.
-- **Apps** lists everything installed, updates itself when you add or remove an app, and lets you choose and order the apps on Home.
-- **Updates** come straight from Settings → App updates, with no need to sideload each new version.
-
-TellyGrid only hands off to apps you already have. It contains no streams, accounts or tokens.
+- **Home and Watch Next** use recommendations and recent programmes from apps that share them with Android TV. You can choose which apps appear.
+- **Guide** brings UK listings into a grid. Freeview can use the TV's tuner on supported sets. A compatible app can open a channel or programme directly. On other setups TellyGrid opens the provider app for you to choose what to watch there.
+- **Favourites** lets you save shows by holding **OK** on a Home card or pressing **Record**. In the Guide, use **Add to Favourites** in the programme details to follow a series.
+- **TiviMate** can show its channels on Home and in the Guide when it shares them with Android TV. If it doesn't share channel rows, you'll see a single Guide entry that opens TiviMate and a **Resume TiviMate** card in Watch Next after opening it through TellyGrid.
 
 ## Setup
 
-1. **Turn on the Home button override.** The first time you open TellyGrid, a setup screen asks you to switch on "TellyGrid Home button override" in Accessibility settings. This makes your remote's Home button open TellyGrid instead of the TV's built-in home screen. It only listens for the Home button and any remote buttons you set up in Settings → Remote buttons.
-   - **Switch flips back off (Android 13 and newer)?** Android blocks accessibility for apps installed outside the Play Store until you allow it. Go to Settings → Apps → TellyGrid, press ⋮ (top right) and choose **Allow restricted settings**, then try the switch again. If your TV has no ⋮ menu, run `adb shell appops set io.github.lozza.tellygrid ACCESS_RESTRICTED_SETTINGS allow` from a computer.
-   - You can also choose **Skip for now** and use TellyGrid without it. The remote's Home button will then open the TV's own home screen. Turn it on later from Settings → Home override.
-2. **Allow updates.** To use in-app updates, allow **Install unknown apps** for TellyGrid when Android asks (or in your TV's Security settings).
+1. [Download the APK](https://github.com/lozza/TellyGrid/releases/latest) from Releases and open it on your TV or box to install it. Allow installs from the app you used to open the APK if Android asks.
+2. Open TellyGrid. If you want the remote's **Home** button to open TellyGrid, turn on **TellyGrid Home button override** in Accessibility. Choose **Skip for now** to keep using the TV's Home button as usual. You can return to this in **Settings → Home override**.
+3. To update from alpha 8 or later, go to **Settings → App updates** and follow Android's install prompt. If Android asks, allow **Install unknown apps** for TellyGrid. For an earlier build, download the APK from Releases and open it directly.
 
-## What's new in alpha 8.2
+On Android 13 or later, the Home override switch can turn itself straight back off after sideloading. In the TV's settings, open **Apps → TellyGrid**, use the **⋮** menu to choose **Allow restricted settings**, then try again. If your TV has no **⋮** menu and you already use ADB, run this from a connected computer:
 
-Fixes the setup screen on Android 13 and newer, where the accessibility switch flipped straight back off. The setup screen now explains how to allow it, and has a **Skip for now** button so you can still use TellyGrid without it. Full notes are on the [release page](https://github.com/lozza/TellyGrid/releases/tag/v0.8.2-alpha.8.2).
+```sh
+adb shell appops set io.github.lozza.tellygrid ACCESS_RESTRICTED_SETTINGS allow
+```
 
-Alpha 8.1 added remote buttons: choose what a button on your remote opens (Home, Apps, TV Guide, Favourites or Settings), for example the Settings button opens the Guide.
+## Known issues
 
-Alpha 8 added Favourites with a record button, in-app updates, a Home button that goes straight to TellyGrid without the stock launcher flashing, a guided setup screen, and an Apps list that refreshes when you install something.
+- **Plex artwork:** A Google TV Streamer user reports green tiles in place of Plex thumbnails. [Plex report](https://github.com/lozza/TellyGrid/issues/20)
+- **Playback and the Home button vary by device.** The Philips Android 11 Freeview Play TV is the main test device. For other TVs and boxes, direct tuning, provider links, and remote button handling depend on what the device and installed apps support.
+
+If you find a problem, include your TV or box model, Android version and TellyGrid version. [Report an issue](https://github.com/lozza/TellyGrid/issues)
 
 ## Build it yourself
 
-Needs JDK 17 and Android SDK 35:
+Use JDK 17 and Android SDK 35.
 
-```bash
+```sh
 ./gradlew test assembleDebug
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
-## More detail
-
-- [Technical notes](docs/TECHNICAL.md): architecture, provider links, the guide feed and the roadmap.
-- [Handoff notes](docs/HANDOFF-2026-09-27.md): current state and what to do next.
+[Technical notes](docs/TECHNICAL.md) · [September 2026 development handoff](docs/HANDOFF-2026-09-27.md)
