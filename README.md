@@ -6,7 +6,7 @@ TellyGrid brings UK TV listings and recommendations from your apps together on A
 
 [Download the APK](https://github.com/lozza/TellyGrid/releases/download/v0.8.4-alpha.8.4/TellyGrid-0.8.4-alpha.8.4.apk) · [Release notes](https://github.com/lozza/TellyGrid/releases/tag/v0.8.4-alpha.8.4)
 
-You'll need Android TV or Google TV running Android 8 or later. Alpha 8.4 fixes a crash when you press Down from the Guide's date strip and adds TiviMate support.
+You'll need Android TV or Google TV running Android 8 or later. Alpha 8.4 fixes a crash when you press Down from the Guide's date strip.
 
 ![TellyGrid Home on Android TV](docs/screenshots/home.png)
 
@@ -21,7 +21,6 @@ You'll need Android TV or Google TV running Android 8 or later. Alpha 8.4 fixes 
 - **Home and Watch Next** use recommendations and recent programmes from apps that share them with Android TV. You can choose which apps appear.
 - **Guide** brings UK listings into a grid. Freeview can use the TV's tuner on supported sets. A compatible app can open a channel or programme directly. On other setups TellyGrid opens the provider app for you to choose what to watch there.
 - **Favourites** lets you save shows by holding **OK** on a Home card or pressing **Record**. In the Guide, use **Add to Favourites** in the programme details to follow a series.
-- **TiviMate** can show its channels on Home and in the Guide when it shares them with Android TV. If it doesn't share channel rows, you'll see a single Guide entry that opens TiviMate and a **Resume TiviMate** card in Watch Next after opening it through TellyGrid.
 
 ## Setup
 
@@ -37,6 +36,7 @@ adb shell appops set io.github.lozza.tellygrid ACCESS_RESTRICTED_SETTINGS allow
 
 ## Known issues
 
+- **TiviMate integration is unavailable in alpha 8.4.**
 - **Plex artwork:** A Google TV Streamer user reports green tiles in place of Plex thumbnails. [Plex report](https://github.com/lozza/TellyGrid/issues/20)
 - **Playback and the Home button vary by device.** The Philips Android 11 Freeview Play TV is the main test device. For other TVs and boxes, direct tuning, provider links, and remote button handling depend on what the device and installed apps support.
 

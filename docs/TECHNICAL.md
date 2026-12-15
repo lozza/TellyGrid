@@ -53,10 +53,6 @@ one when the XMLTV feed supplies a verified
 not supply those discovery identifiers, so title-only rows continue to use the live
 channel/app fallback; TellyGrid does not guess an episode from its title.
 
-### TiviMate in alpha 8.4
-
-If TiviMate publishes Android TV channel rows, TellyGrid can show those channels on Home and in the Guide. Selecting one uses the link TiviMate publishes. If the installed version publishes no channels, the Guide shows a TiviMate entry that opens the app. Opening TiviMate from TellyGrid can also add a Resume TiviMate card to Watch Next.
-
 ## Feasibility
 
 | Provider/content | Unified guide | MVP playback | Direct playback in this app |
