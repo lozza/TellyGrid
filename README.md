@@ -1,12 +1,12 @@
 # TellyGrid
 
-TellyGrid brings UK TV listings and recommendations from your apps together on Android TV and Google TV. You can browse what's on, save shows to Favourites and open the channel or programme through the app or tuner that carries it.
+TellyGrid is an Android TV and Google TV app for browsing UK TV listings and recommendations from your apps.
 
 ## Download alpha 8.4
 
 [Download the APK](https://github.com/lozza/TellyGrid/releases/download/v0.8.4-alpha.8.4/TellyGrid-0.8.4-alpha.8.4.apk) · [Release notes](https://github.com/lozza/TellyGrid/releases/tag/v0.8.4-alpha.8.4)
 
-You'll need Android TV or Google TV running Android 8 or later. Alpha 8.4 fixes a crash when you press Down from the Guide's date strip.
+You'll need Android TV or Google TV running Android 8 or later. This alpha changes how focus returns from the Guide's date strip to the programme grid, where pressing Down could crash the app.
 
 ![TellyGrid Home on Android TV](docs/screenshots/home.png)
 
@@ -16,11 +16,13 @@ You'll need Android TV or Google TV running Android 8 or later. Alpha 8.4 fixes 
 | **Apps** | **Settings** |
 | ![Installed apps](docs/screenshots/apps.png) | ![Settings](docs/screenshots/settings.png) |
 
-## What works
+## What’s in the app
 
-- **Home and Watch Next** use recommendations and recent programmes from apps that share them with Android TV. You can choose which apps appear.
-- **Guide** brings UK listings into a grid. Freeview can use the TV's tuner on supported sets. A compatible app can open a channel or programme directly. On other setups TellyGrid opens the provider app for you to choose what to watch there.
-- **Favourites** lets you save shows by holding **OK** on a Home card or pressing **Record**. In the Guide, use **Add to Favourites** in the programme details to follow a series.
+- **Home and Watch Next** use recommendations and recent programmes that installed apps share with Android TV.
+- **Guide** shows UK listings. TellyGrid uses the TV tuner or a link to the provider app where the device and app support it. Some choices open the provider's home screen.
+- **Favourites** is a list of saved shows. In the Guide, look for **Add to Favourites** in the programme details.
+
+The [alpha 8.4 source passed its GitHub build and tests](https://github.com/lozza/TellyGrid/actions/runs/44911565040). The hands-on Philips Android 11 Freeview Play checks were on earlier builds. Playback links, tuner support and remote shortcuts still need checking on the released 8.4 APK.
 
 ## Setup
 
@@ -36,9 +38,7 @@ adb shell appops set io.github.lozza.tellygrid ACCESS_RESTRICTED_SETTINGS allow
 
 ## Known issues
 
-- **TiviMate integration is unavailable in alpha 8.4.**
 - **Plex artwork:** A Google TV Streamer user reports green tiles in place of Plex thumbnails. [Plex report](https://github.com/lozza/TellyGrid/issues/20)
-- **Playback and the Home button vary by device.** The Philips Android 11 Freeview Play TV is the main test device. For other TVs and boxes, direct tuning, provider links, and remote button handling depend on what the device and installed apps support.
 
 If you find a problem, include your TV or box model, Android version and TellyGrid version. [Report an issue](https://github.com/lozza/TellyGrid/issues)
 
