@@ -26,7 +26,7 @@ import io.github.lozza.tellygrid.data.encodeReminder
 import io.github.lozza.tellygrid.data.decodeReminder
 import io.github.lozza.tellygrid.data.sameProgramme
 import io.github.lozza.tellygrid.data.timelineStartForGuideDate
-import io.github.lozza.tellygrid.data.sevenDayGuideDates
+import io.github.lozza.tellygrid.data.guideStripDates
 import io.github.lozza.tellygrid.playback.DiscoveryChannelAutomation
 import java.time.Instant
 
@@ -201,7 +201,7 @@ class PlaybackSafetyTest {
         val zone = java.time.ZoneId.of("Europe/London")
         val start = java.time.LocalDate.parse("2026-10-25")
 
-        val dates = sevenDayGuideDates(emptyList(), zone, start)
+        val dates = guideStripDates(start)
 
         assertEquals(3, dates.size)
         assertEquals(start, dates.first())

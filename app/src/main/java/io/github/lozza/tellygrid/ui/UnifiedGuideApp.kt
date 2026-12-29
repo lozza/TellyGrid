@@ -48,6 +48,8 @@ private fun InstalledTvApp.isFreeviewWrapper(): Boolean {
 fun UnifiedGuideApp(
     channels: List<GuideChannel>,
     guideStatus: String,
+    guideRefreshing: Boolean,
+    onRefreshGuide: () -> Unit,
     onHandoff: (PlaybackTarget.ProviderHandoff) -> LaunchResult,
     onLaunchInstalledApp: (InstalledTvApp) -> LaunchResult,
     onLaunchPublishedProgramme: (io.github.lozza.tellygrid.data.TvPublishedProgramme) -> LaunchResult,
@@ -536,6 +538,8 @@ fun UnifiedGuideApp(
                         showingSetup = true
                     },
                     onOpenSearch = { showingSearch = true },
+                    refreshing = guideRefreshing,
+                    onRefresh = onRefreshGuide,
                     onOpenFilter = { showingFilter = true },
                     onClearFilters = onClearGuideFilters,
                     onTimelineChanged = onGuideTimelineChanged,

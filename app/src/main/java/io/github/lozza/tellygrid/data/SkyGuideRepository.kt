@@ -9,6 +9,8 @@ import java.net.URL
 data class GuideLoadResult(
     val channels: List<GuideChannel>,
     val status: String,
+    /** False when the hosted feed could not be reached and older or demo listings are shown. */
+    val refreshed: Boolean,
 )
 
 class SkyGuideRepository(private val context: Context) {
@@ -17,10 +19,11 @@ class SkyGuideRepository(private val context: Context) {
     private val demoFallback by lazy { SampleGuideRepository().channels() }
     private val plutoGuide = PlutoGuideRepository(context)
 
-    fun load(): GuideLoadResult {
+    /** [force] skips the recently saved copy, for a refresh the viewer asked for. */
+    fun load(force: Boolean = false): GuideLoadResult {
         val bundled by lazy { context.assets.open("sky-guide.xml").use(parser::parse) }
         val now = System.currentTimeMillis()
-        val cachedFresh = cacheFile.exists() && now - cacheFile.lastModified() < 30 * 60 * 1000L
+        val cachedFresh = !force && cacheFile.exists() && now - cacheFile.lastModified() < 30 * 60 * 1000L
         val cachedResult = if (cachedFresh) {
             runCatching { cacheFile.inputStream().use(parser::parse) }.getOrNull()
                 ?.takeIf(::hasUsableSkyListings)
@@ -28,17 +31,21 @@ class SkyGuideRepository(private val context: Context) {
                     GuideLoadResult(
                         mergeGuideSchedules(channels, bundled, demoFallback),
                         "Saved Sky listings",
+                        refreshed = true,
                     )
                 }
         } else null
         val base = if (BuildConfig.EPG_URL.isNotBlank()) {
-            cachedResult ?: runCatching { download(BuildConfig.EPG_URL) }.getOrNull()?.let { bytes ->
-                val channels = bytes.inputStream().use(parser::parse)
+            cachedResult ?: runCatching {
+                // Parse inside the guard: a cut-off download must fall back to saved listings.
+                download(BuildConfig.EPG_URL).let { it to it.inputStream().use(parser::parse) }
+            }.getOrNull()?.let { (bytes, channels) ->
                 if (hasUsableSkyListings(channels)) {
                     cacheFile.writeBytes(bytes)
                     GuideLoadResult(
                         mergeGuideSchedules(channels, bundled, demoFallback),
                         "Live Sky listings",
+                        refreshed = true,
                     )
                 } else {
                     null
@@ -52,6 +59,7 @@ class SkyGuideRepository(private val context: Context) {
                     GuideLoadResult(
                         mergeGuideSchedules(channels, bundled, demoFallback),
                         "Saved Sky listings — refresh unavailable",
+                        refreshed = false,
                     )
                 } else {
                     null
@@ -63,6 +71,7 @@ class SkyGuideRepository(private val context: Context) {
             GuideLoadResult(
                 mergeGuideSchedules(bundled, emptyList(), demoFallback),
                 "Sky listings bundled with this build",
+                refreshed = false,
             )
         } else {
             // An APK can outlive its two-day snapshot. Keep the guide usable with
@@ -71,6 +80,7 @@ class SkyGuideRepository(private val context: Context) {
             GuideLoadResult(
             SampleGuideRepository().channels(),
             "Sky listings unavailable — showing demo data",
+            refreshed = false,
             )
         }
 
