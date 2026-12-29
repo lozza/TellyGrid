@@ -36,6 +36,28 @@ fun isGuideRefreshDue(lastAttemptMillis: Long?, lastAttemptSucceeded: Boolean, n
         elapsed >= if (lastAttemptSucceeded) GUIDE_REFRESH_INTERVAL_MILLIS else GUIDE_RETRY_INTERVAL_MILLIS
 }
 
+/** Where pressing Right on the last tile on screen goes: the new window start and the selected programme. */
+data class GuideStep(val windowStart: Instant, val programme: Programme?)
+
+/**
+ * Moves on to the programme after [current], scrolling at least half an hour and far enough
+ * to show the next programme's first half hour. The selection never goes back in time.
+ */
+fun stepLater(
+    programmes: List<Programme>,
+    current: Programme?,
+    windowStart: Instant,
+    windowLength: Duration,
+): GuideStep {
+    val halfHour = Duration.ofMinutes(30)
+    val soonest = windowStart.plus(halfHour)
+    val next = current?.let { from -> programmes.filter { it.startsAt >= from.endsAt }.minByOrNull { it.startsAt } }
+        // Nothing listed after this: keep it selected for as long as it is on screen.
+        ?: return GuideStep(soonest, current?.takeIf { it.endsAt > soonest })
+    val nextHalfHour = Instant.ofEpochSecond(Math.floorDiv(next.startsAt.epochSecond, 1800L) * 1800L)
+    return GuideStep(maxOf(soonest, nextHalfHour.plus(halfHour).minus(windowLength)), next)
+}
+
 /** The start of a local guide day, including the correct Europe/London DST offset. */
 fun timelineStartForGuideDate(date: LocalDate, zone: ZoneId): Instant =
     date.atTime(LocalTime.MIDNIGHT).atZone(zone).toInstant()

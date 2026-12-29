@@ -26,15 +26,15 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
 
       - name: Test and build
-        run: ./gradlew test assembleDebug --no-daemon
+        run: ./gradlew test assembleRelease --no-daemon
 
       - name: Name the APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk TellyGrid-debug.apk
+        run: cp app/build/outputs/apk/release/app-release.apk TellyGrid-ci.apk
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: TellyGrid-debug
-          path: TellyGrid-debug.apk
+          name: TellyGrid-ci
+          path: TellyGrid-ci.apk
           retention-days: 30
           if-no-files-found: error

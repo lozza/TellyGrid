@@ -71,7 +71,10 @@ import io.github.lozza.tellygrid.data.GuideReminder
 import io.github.lozza.tellygrid.data.timelineStartForGuideDate
 import io.github.lozza.tellygrid.data.guideStripDates
 import io.github.lozza.tellygrid.data.isGuideWindowOver
+import io.github.lozza.tellygrid.data.isListed
+import io.github.lozza.tellygrid.data.opensDetailsAt
 import io.github.lozza.tellygrid.data.sameProgramme
+import io.github.lozza.tellygrid.data.stepLater
 import io.github.lozza.tellygrid.data.PlaybackTarget
 import io.github.lozza.tellygrid.data.Programme
 import kotlinx.coroutines.delay
@@ -100,6 +103,7 @@ private val dateFormatter = DateTimeFormatter.ofPattern("EEE d MMM").withZone(zo
 @Composable
 fun GuideScreen(
     channels: List<GuideChannel>,
+    loading: Boolean,
     status: String?,
     onProgrammeSelected: (GuideChannel, Programme) -> Unit,
     onOpenHome: () -> Unit,
@@ -177,11 +181,20 @@ fun GuideScreen(
         return true
     }
 
-    fun moveWindow(minutes: Long) {
-        val next = windowStart.plus(Duration.ofMinutes(minutes)).floorToHalfHour()
+    fun moveEarlier() {
+        val next = windowStart.minus(Duration.ofMinutes(30)).floorToHalfHour()
         windowStartEpochMillis = next.toEpochMilli()
         onTimelineChanged(windowStartEpochMillis)
         restoreGridSelection(channels, selectedChannel?.id, next, ::setSelected, onSelectionChanged)
+        focusGeneration++
+    }
+
+    fun moveLater(channel: GuideChannel, programme: Programme) {
+        val step = stepLater(channel.programmes, programme, windowStart, Duration.ofMinutes(windowMinutes))
+        windowStartEpochMillis = step.windowStart.toEpochMilli()
+        onTimelineChanged(windowStartEpochMillis)
+        setSelected(channel, step.programme)
+        onSelectionChanged(channel.id, step.programme?.id)
         focusGeneration++
     }
 
@@ -296,7 +309,9 @@ fun GuideScreen(
         Spacer(Modifier.height(8.dp))
         TimelineHeader(windowStart = windowStart, now = now)
         Spacer(Modifier.height(4.dp))
-        if (channels.isEmpty()) {
+        if (loading) {
+            Text("LOADING THE TV GUIDE…", color = Muted, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(24.dp))
+        } else if (channels.isEmpty()) {
             Column(Modifier.padding(24.dp)) {
                 Text(
                     text = "NO CHANNELS MATCH THIS FILTER",
@@ -324,7 +339,8 @@ fun GuideScreen(
                         gridFocus = gridFocus,
                         fallbackFocus = channelIndex == 0,
                         onMoveVertical = { direction -> moveVertical(channelIndex, direction) },
-                        onMoveWindow = ::moveWindow,
+                        onMoveEarlier = ::moveEarlier,
+                        onMoveLater = { programme -> moveLater(channel, programme) },
                         onFocused = { programme ->
                             setSelected(channel, programme)
                             if (verticalMovePending) verticalMovePending = false
@@ -493,7 +509,8 @@ private fun GuideHeader(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (channel != null && programme != null) {
                         Text(
-                            text = "${channel.name.uppercase()}  ${timeFormatter.format(programme.startsAt)}–${timeFormatter.format(programme.endsAt)}",
+                            text = channel.name.uppercase() +
+                                if (programme.isListed) "  ${timeFormatter.format(programme.startsAt)}–${timeFormatter.format(programme.endsAt)}" else "",
                             color = Signal,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
@@ -529,7 +546,7 @@ private fun GuideHeader(
             ProgrammeArtwork(
                 imageUri = programme?.imageUri,
                 accent = Signal,
-                action = actionLabel(channel, programme),
+                action = actionLabel(channel, programme, now),
             )
         }
     }
@@ -690,7 +707,8 @@ private fun ChannelTimelineRow(
     gridFocus: FocusRequester,
     fallbackFocus: Boolean,
     onMoveVertical: (Int) -> Boolean,
-    onMoveWindow: (Long) -> Unit,
+    onMoveEarlier: () -> Unit,
+    onMoveLater: (Programme) -> Unit,
     onFocused: (Programme) -> Unit,
     onClick: (Programme) -> Unit,
     onDetails: (Programme) -> Unit,
@@ -706,7 +724,7 @@ private fun ChannelTimelineRow(
             // placeholder and the user cannot reach the rest of the guide.
             enabled = true,
             focusRequester = gridFocus.takeIf { channel.id == selectedChannelId && selectedProgrammeId == null },
-            onMoveEarlier = { onMoveWindow(-30) },
+            onMoveEarlier = onMoveEarlier,
             onMoveVertical = onMoveVertical,
             onFocused = { activeProgramme?.let(onFocused) },
             onClick = { activeProgramme?.let(onDetails) },
@@ -735,7 +753,7 @@ private fun ChannelTimelineRow(
                             (selectedProgrammeId == null && fallbackFocus && index == 0)
                     },
                     movesLater = index == visible.lastIndex,
-                    onMoveWindow = onMoveWindow,
+                    onMoveLater = { onMoveLater(programme) },
                     onMoveVertical = onMoveVertical,
                     modifier = Modifier.offset(x = x).width(width).fillMaxHeight(),
                     onFocused = {
@@ -861,7 +879,7 @@ private fun ProgrammeTile(
     isFavourite: Boolean,
     focusRequester: FocusRequester?,
     movesLater: Boolean,
-    onMoveWindow: (Long) -> Unit,
+    onMoveLater: () -> Unit,
     onMoveVertical: (Int) -> Boolean,
     modifier: Modifier,
     onFocused: () -> Unit,
@@ -883,7 +901,7 @@ private fun ProgrammeTile(
                 if (event.type != androidx.compose.ui.input.key.KeyEventType.KeyDown) return@onKeyEvent false
                 when (event.key) {
                     androidx.compose.ui.input.key.Key.DirectionLeft -> false
-                    androidx.compose.ui.input.key.Key.DirectionRight -> movesLater.also { if (it) onMoveWindow(30) }
+                    androidx.compose.ui.input.key.Key.DirectionRight -> movesLater.also { if (it) onMoveLater() }
                     androidx.compose.ui.input.key.Key.DirectionUp -> onMoveVertical(-1)
                     androidx.compose.ui.input.key.Key.DirectionDown -> onMoveVertical(1)
                     else -> false
@@ -928,7 +946,7 @@ private fun ProgrammeTile(
                 )
             }
             Text(
-                text = if (isLive) "● LIVE  ${timeFormatter.format(programme.endsAt)}" else timeFormatter.format(programme.startsAt),
+                text = if (!programme.isListed) "" else if (isLive) "● LIVE  ${timeFormatter.format(programme.endsAt)}" else timeFormatter.format(programme.startsAt),
                 color = when {
                     isLive -> Live
                     focused -> Signal
@@ -975,8 +993,9 @@ private fun HeaderButton(text: String, onClick: () -> Unit) {
     )
 }
 
-private fun actionLabel(channel: GuideChannel?, programme: Programme?): String = when (val target = channel?.playback) {
+private fun actionLabel(channel: GuideChannel?, programme: Programme?, now: Instant): String = when (val target = channel?.playback) {
     is PlaybackTarget.ProviderHandoff -> when {
+        programme?.opensDetailsAt(now) == true -> "MORE INFO  ›"
         programme?.contentUri != null -> "OPEN EPISODE  ›"
         target.channelUri != null -> "WATCH LIVE  ›"
         target.terrestrialLcn != null -> "WATCH LIVE  ›"

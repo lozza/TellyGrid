@@ -96,11 +96,13 @@ import io.github.lozza.tellygrid.data.BbcIplayerEpisode
 import io.github.lozza.tellygrid.data.FavouriteShow
 import io.github.lozza.tellygrid.data.FavouriteSource
 import io.github.lozza.tellygrid.data.asFavourite
+import io.github.lozza.tellygrid.data.isListed
+import io.github.lozza.tellygrid.data.isOnAt
+import io.github.lozza.tellygrid.data.listingsUnavailable
 import io.github.lozza.tellygrid.data.nextAiring
 import io.github.lozza.tellygrid.data.TvPublishedRecommendations
 import io.github.lozza.tellygrid.playback.InstalledTvApp
 import java.time.Instant
-import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 
 private val LauncherInk = Color(0xFF0D0B18)
@@ -171,7 +173,7 @@ fun LauncherHomeScreen(
     onToggleFavourite: (FavouriteShow) -> Unit,
     onOpenFavourites: () -> Unit,
 ) {
-    val now = remember { Instant.now() }
+    val now by rememberCurrentMinute()
     // Holding OK (or Menu/Info) on a show opens its record/favourite options.
     var favouriteAction by remember { mutableStateOf<FavouriteAction?>(null) }
     favouriteAction?.let { action ->
@@ -186,36 +188,35 @@ fun LauncherHomeScreen(
     val featuredTitle = featuredProgramme?.title ?: "Your guide at a glance"
     val featuredSynopsis = featuredProgramme?.synopsis?.takeIf { it.isNotBlank() }
         ?: "Live channels, apps and everything worth watching in one place."
-    val watchItems = remember(guideChannels, now) {
-        guideChannels.take(8).map { channel ->
-            channel to (channel.programmes.firstOrNull { it.endsAt.isAfter(now) } ?: channel.programmes.firstOrNull())
+    // Each channel's current (or next) programme. Channels without one keep a card, so a
+    // provider shelf doesn't collapse, but never show a programme that has finished.
+    val channelItems = remember(guideChannels, linkedProviderApps, now) {
+        guideChannels.map { channel ->
+            LauncherShelfItem(
+                channel,
+                channel.programmes.firstOrNull { it.endsAt > now } ?: listingsUnavailable(channel.id, channel.providerLabel, now),
+                channel.providerId()?.let(linkedProviderApps::get),
+            )
         }
     }
-    val allShelfItems = remember(guideChannels, linkedProviderApps, now) {
-        guideChannels.flatMap { channel ->
-            // Keep a representative card for channels whose short EPG slice
-            // has already expired. Otherwise a provider shelf collapses to
-            // whichever single channel happened to have fresh data.
-            val programmes = channel.programmes.filter { it.endsAt.isAfter(now) }
-                .ifEmpty { channel.programmes.take(1) }
-            programmes.map { programme ->
-                LauncherShelfItem(channel, programme, channel.providerId()?.let(linkedProviderApps::get))
-            }
-        }
+    val onNowItems = remember(channelItems) {
+        spreadAcrossApps(channelItems.filter { it.programme.isListed && it.programme.isOnAt(now) }.sortedBy { it.programme.startsAt })
     }
-    val watchNextItems = spreadAcrossApps(allShelfItems.sortedWith(compareBy<LauncherShelfItem> { it.programme.startsAt.isAfter(now) }.thenBy { it.programme.startsAt }))
     // Live channel listings are not on-demand recommendations. Only populate
     // these shelves with programmes that have an exact provider-issued link.
-    val linkedProgrammeItems = allShelfItems.filter { it.programme.programmeIntent != null || it.programme.contentUri != null }
+    val allLinkedItems = remember(guideChannels, linkedProviderApps) {
+        guideChannels.flatMap { channel ->
+            channel.programmes.filter { it.programmeIntent != null || it.contentUri != null }
+                .map { LauncherShelfItem(channel, it, channel.providerId()?.let(linkedProviderApps::get)) }
+        }
+    }
+    val linkedProgrammeItems = allLinkedItems.filter { it.programme.endsAt > now }
     val seriesItems = spreadAcrossApps(linkedProgrammeItems.filter { it.channel.category != GuideCategory.MOVIES })
     val movieItems = spreadAcrossApps(linkedProgrammeItems.filter { it.channel.category == GuideCategory.MOVIES })
     val providerShelves = linkedProviderApps.entries.mapNotNull { (providerId, app) ->
-        val items = allShelfItems
+        val items = channelItems
             // Free-to-air channels (e.g. Sky Mix on Freeview) belong to the TV's tuner, not the app shelf.
             .filter { it.channel.providerId() == providerId && (it.channel.playback as? PlaybackTarget.ProviderHandoff)?.terrestrialLcn == null }
-            .groupBy { it.channel.id }
-            .values
-            .mapNotNull { it.firstOrNull() }
             .take(8)
         if (items.isEmpty()) null else Triple(providerId, app, items)
     }
@@ -225,7 +226,7 @@ fun LauncherHomeScreen(
     val installedByPackage = remember(installedApps) { installedApps.associateBy { it.packageName } }
     // Build nothing until the TV's recommendations have been read, so the banner doesn't
     // flash the live-TV slide and then jump to an app pick once they arrive.
-    val heroSlides = remember(publishedRecommendations, bbcIplayerEpisodes, installedByPackage, hiddenWatchNextPackages, featuredProgramme) {
+    val heroSlides = remember(publishedRecommendations, bbcIplayerEpisodes, installedByPackage, hiddenWatchNextPackages, featuredProgramme, guideChannels.isEmpty()) {
         if (!publishedRecommendations.loaded) return@remember null
         buildHeroSlides(
             publishedRecommendations = publishedRecommendations,
@@ -236,7 +237,7 @@ fun LauncherHomeScreen(
             onOpenPublishedProgramme = onOpenPublishedProgramme,
             onOpenBbcIplayerEpisode = onOpenBbcIplayerEpisode,
             onWatchProgramme = onWatchProgramme,
-        )
+        ).takeUnless { it.isEmpty() && guideChannels.isEmpty() }
     }
 
     // Android TV's default scrolling pins the focused row near the top of the screen, which
@@ -368,9 +369,9 @@ fun LauncherHomeScreen(
                 }
             }
         }
-        if (watchNextItems.isNotEmpty()) item {
+        if (onNowItems.isNotEmpty()) item {
             HomeSection {
-                LauncherShelf("ON NOW", "", watchNextItems, onWatchProgramme, favouriteKeys, onToggleFavourite, openActions)
+                LauncherShelf("ON NOW", "", onNowItems, onWatchProgramme, favouriteKeys, onToggleFavourite, openActions)
             }
         }
         if (seriesItems.isNotEmpty()) item {
@@ -1074,9 +1075,16 @@ private fun LauncherTopBar(selected: String, onHome: () -> Unit, onApps: () -> U
             LauncherNavItem("FAVOURITES", selected = selected == "FAVOURITES", onClick = onFavourites)
             LauncherNavItem("SETTINGS", selected = selected == "SETTINGS", onClick = onSettings)
             Spacer(Modifier.weight(1f))
-            Text(LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm")), color = LauncherPaper, fontSize = 18.sp)
+            LauncherClock()
         }
     }
+}
+
+/** On its own so a new minute redraws the clock, not the whole page. */
+@Composable
+private fun LauncherClock() {
+    val now by rememberCurrentMinute()
+    Text(timeOfDay(now), color = LauncherPaper, fontSize = 18.sp)
 }
 
 /** Secondary tabs inside a page (e.g. All apps / Home app settings): same style as the main menu, smaller. */
@@ -1308,7 +1316,7 @@ fun LauncherFavouritesScreen(
     onOpenSettings: () -> Unit,
 ) {
     BackHandler(onBack = onOpenHome)
-    val now = remember(guideChannels) { Instant.now() }
+    val now by rememberCurrentMinute()
     val appsByPackage = remember(installedApps) { installedApps.associateBy { it.packageName } }
     var favouriteAction by remember { mutableStateOf<FavouriteAction?>(null) }
     favouriteAction?.let { action ->
@@ -1351,7 +1359,7 @@ fun LauncherFavouritesScreen(
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(top = 4.dp, bottom = 60.dp),
                 ) {
                     itemsIndexed(favourites, key = { _, show -> show.key }) { index, show ->
-                        val airing = remember(show, guideChannels) { show.nextAiring(guideChannels, now) }
+                        val airing = remember(show, guideChannels, now) { show.nextAiring(guideChannels, now) }
                         val app = show.packageName?.let(appsByPackage::get)
                         val badge = when (show.source) {
                             FavouriteSource.APP -> app?.label ?: show.subtitle ?: "APP"

@@ -9,27 +9,39 @@ import java.net.URL
 data class GuideLoadResult(
     val channels: List<GuideChannel>,
     val status: String,
-    /** False when the hosted feed could not be reached and older or demo listings are shown. */
+    /** False when the hosted feed could not be reached and older listings, or none, are shown. */
     val refreshed: Boolean,
 )
 
 class SkyGuideRepository(private val context: Context) {
     private val parser = XmlTvGuideParser()
     private val cacheFile = File(context.filesDir, "sky-guide.xml")
-    private val demoFallback by lazy { SampleGuideRepository().channels() }
     private val plutoGuide = PlutoGuideRepository(context)
+
+    /**
+     * The last saved listings, to show straight away while [load] waits for the network.
+     * Null when [load] will use the saved copy itself, or it has nothing left to show.
+     */
+    fun savedWhileLoading(): List<GuideChannel>? {
+        if (!cacheFile.exists() || isCacheFresh(System.currentTimeMillis())) return null
+        return runCatching { cacheFile.inputStream().use(parser::parse) }.getOrNull()
+            ?.takeIf(::hasUsableSkyListings)
+    }
+
+    private fun isCacheFresh(now: Long): Boolean =
+        cacheFile.exists() && now - cacheFile.lastModified() < 30 * 60 * 1000L
 
     /** [force] skips the recently saved copy, for a refresh the viewer asked for. */
     fun load(force: Boolean = false): GuideLoadResult {
         val bundled by lazy { context.assets.open("sky-guide.xml").use(parser::parse) }
         val now = System.currentTimeMillis()
-        val cachedFresh = !force && cacheFile.exists() && now - cacheFile.lastModified() < 30 * 60 * 1000L
+        val cachedFresh = !force && isCacheFresh(now)
         val cachedResult = if (cachedFresh) {
             runCatching { cacheFile.inputStream().use(parser::parse) }.getOrNull()
                 ?.takeIf(::hasUsableSkyListings)
                 ?.let { channels ->
                     GuideLoadResult(
-                        mergeGuideSchedules(channels, bundled, demoFallback),
+                        mergeGuideSchedules(channels, bundled),
                         "Saved Sky listings",
                         refreshed = true,
                     )
@@ -43,7 +55,7 @@ class SkyGuideRepository(private val context: Context) {
                 if (hasUsableSkyListings(channels)) {
                     cacheFile.writeBytes(bytes)
                     GuideLoadResult(
-                        mergeGuideSchedules(channels, bundled, demoFallback),
+                        mergeGuideSchedules(channels, bundled),
                         "Live Sky listings",
                         refreshed = true,
                     )
@@ -57,7 +69,7 @@ class SkyGuideRepository(private val context: Context) {
             runCatching { cacheFile.inputStream().use(parser::parse) }.getOrNull()?.let { channels ->
                 if (hasUsableSkyListings(channels)) {
                     GuideLoadResult(
-                        mergeGuideSchedules(channels, bundled, demoFallback),
+                        mergeGuideSchedules(channels, bundled),
                         "Saved Sky listings — refresh unavailable",
                         refreshed = false,
                     )
@@ -69,19 +81,13 @@ class SkyGuideRepository(private val context: Context) {
             null
         } ?: if (hasUsableSkyListings(bundled)) {
             GuideLoadResult(
-                mergeGuideSchedules(bundled, emptyList(), demoFallback),
+                bundled,
                 "Sky listings bundled with this build",
                 refreshed = false,
             )
         } else {
-            // An APK can outlive its two-day snapshot. Keep the guide usable with
-            // relative demo rows rather than rendering a full page of dead
-            // "Listings unavailable" placeholders.
-            GuideLoadResult(
-            SampleGuideRepository().channels(),
-            "Sky listings unavailable — showing demo data",
-            refreshed = false,
-            )
+            // Keep the channels on screen, as most can still be opened, but never invent listings.
+            GuideLoadResult(bundled, "TV guide unavailable. Check the TV's internet connection.", refreshed = false)
         }
 
         val pluto = plutoGuide.enrich(base.channels)
@@ -112,7 +118,7 @@ class SkyGuideRepository(private val context: Context) {
 internal fun hasUsableListings(channels: List<GuideChannel>): Boolean =
     channels.any { channel ->
         channel.programmes.any { programme ->
-            !programme.id.endsWith("-listings-unavailable")
+            programme.isListed
         }
     }
 
@@ -125,7 +131,7 @@ internal fun hasUsableSkyListings(channels: List<GuideChannel>): Boolean {
     val coreIds = setOf("bbc-one", "bbc-two", "itv1", "channel-4", "five")
     val core = channels.filter { it.id in coreIds }
     return core.size >= 3 && core.count { channel ->
-        channel.programmes.any { !it.id.endsWith("-listings-unavailable") }
+        channel.programmes.any { it.isListed }
     } >= 3
 }
 
@@ -133,20 +139,15 @@ internal fun hasUsableSkyListings(channels: List<GuideChannel>): Boolean {
 internal fun mergeGuideSchedules(
     primary: List<GuideChannel>,
     bundledFallback: List<GuideChannel>,
-    demoFallback: List<GuideChannel> = emptyList(),
 ): List<GuideChannel> {
     val bundledById = bundledFallback.associateBy { it.id }
-    val demoById = demoFallback.associateBy { it.id }
     return primary.map { channel ->
-        val hasListings = channel.programmes.any { !it.id.endsWith("-listings-unavailable") }
+        val hasListings = channel.programmes.any { it.isListed }
         val bundled = bundledById[channel.id]
-        val bundledHasListings = bundled?.programmes?.any { !it.id.endsWith("-listings-unavailable") } == true
-        val demo = demoById[channel.id]
-        val demoHasListings = demo?.programmes?.any { !it.id.endsWith("-listings-unavailable") } == true
+        val bundledHasListings = bundled?.programmes?.any { it.isListed } == true
         when {
             hasListings -> channel
             bundledHasListings -> channel.copy(programmes = bundled!!.programmes)
-            demoHasListings -> channel.copy(programmes = demo!!.programmes)
             else -> channel
         }
     }

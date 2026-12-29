@@ -58,6 +58,8 @@ fun ProviderSetupScreen(
     onOrderChanged: (List<String>) -> Unit,
     onResetOrder: () -> Unit,
     onResetChannelManagement: () -> Unit,
+    homeOverrideEnabled: Boolean,
+    onEnableHomeOverride: () -> Unit,
     onOpenAndroidSettings: () -> Boolean,
     onBack: () -> Unit,
 ) {
@@ -127,6 +129,14 @@ fun ProviderSetupScreen(
                         detail = "Open the TV's system settings",
                         onClick = { androidSettingsError = !onOpenAndroidSettings() },
                         requestInitialFocus = true,
+                    )
+                }
+                item {
+                    SetupRow(
+                        title = "Home override",
+                        detail = if (homeOverrideEnabled) "On. The remote's Home button opens TellyGrid"
+                        else "Off. Make the remote's Home button open TellyGrid",
+                        onClick = onEnableHomeOverride,
                     )
                 }
                 item {

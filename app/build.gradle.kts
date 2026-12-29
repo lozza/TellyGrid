@@ -12,14 +12,26 @@ android {
         applicationId = "io.github.lozza.tellygrid"
         minSdk = 26
         targetSdk = 35
-        versionCode = 13
-        versionName = "0.8.5-alpha.8.5"
+        versionCode = 14
+        versionName = "0.8.6-alpha.8.6"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         val epgUrl = providers.gradleProperty("EPG_URL")
             .orElse("https://lozza.github.io/TellyGrid/guide.xml")
             .get()
         buildConfigField("String", "EPG_URL", "\"${epgUrl.replace("\\", "\\\\").replace("\"", "\\\"")}\"")
+    }
+
+    buildTypes {
+        // What gets published. Debug builds run Compose far more slowly, which shows on 2GB boxes.
+        release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            // Every release so far was signed with the build PC's debug key. Changing it
+            // would stop Android installing updates over existing copies.
+            signingConfig = signingConfigs.getByName("debug")
+        }
     }
 
     buildFeatures {

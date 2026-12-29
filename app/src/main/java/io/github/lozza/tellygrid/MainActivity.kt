@@ -31,7 +31,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import io.github.lozza.tellygrid.update.AppUpdater
-import io.github.lozza.tellygrid.data.SampleGuideRepository
+import io.github.lozza.tellygrid.data.GuideChannel
 import io.github.lozza.tellygrid.data.SkyGuideRepository
 import io.github.lozza.tellygrid.data.isGuideRefreshDue
 import io.github.lozza.tellygrid.data.ProviderRegistry
@@ -75,7 +75,6 @@ class MainActivity : ComponentActivity() {
         val tiviMateRecents = io.github.lozza.tellygrid.data.TiviMateRecents(this)
         val nativeTv = NativeTvChannelLauncher(this)
         val discovery = TvAppDiscovery(this)
-        val sampleChannels = SampleGuideRepository().channels()
 
         homeOverrideEnabled.value = HomeOverrideAccessibilityService.isEnabled(this)
         homeOverrideSkipped.value = setupPrefs().getBoolean(KEY_SETUP_SKIPPED, false)
@@ -106,10 +105,10 @@ class MainActivity : ComponentActivity() {
             ) {
                 notificationsAllowed = ReminderScheduler.notificationsAllowed(this@MainActivity)
             }
-            var channels by remember { mutableStateOf(sampleChannels) }
+            var channels by remember { mutableStateOf(emptyList<GuideChannel>()) }
             var guideRefreshing by remember { mutableStateOf(false) }
             val guideScope = rememberCoroutineScope()
-            var guideStatus by remember { mutableStateOf("Loading Sky listings…") }
+            var guideStatus by remember { mutableStateOf("Loading the TV guide…") }
             var publishedRecommendations by remember { mutableStateOf(TvPublishedRecommendations()) }
             var bbcIplayerEpisodes by remember { mutableStateOf(emptyList<BbcIplayerEpisode>()) }
             var tvListingsAllowed by remember {
@@ -133,9 +132,11 @@ class MainActivity : ComponentActivity() {
             suspend fun refreshGuide(force: Boolean): Boolean {
                 guideRefreshing = true
                 return try {
-                    val result = withContext(Dispatchers.IO) {
-                        SkyGuideRepository(this@MainActivity).load(force)
+                    val repository = SkyGuideRepository(this@MainActivity)
+                    if (channels.isEmpty()) {
+                        withContext(Dispatchers.IO) { repository.savedWhileLoading() }?.let { channels = it }
                     }
+                    val result = withContext(Dispatchers.IO) { repository.load(force) }
                     channels = result.channels
                     guideStatus = result.status
                     result.refreshed
@@ -259,6 +260,7 @@ class MainActivity : ComponentActivity() {
                     onOpenHomeSettings = {
                         openHomeRoleSettings()
                     },
+                    homeOverrideEnabled = homeOverrideEnabled.value,
                     onEnableHomeOverride = {
                         // Show the setup steps again (they include the Android 13+ restricted
                         // settings instructions) rather than dropping straight into Settings.

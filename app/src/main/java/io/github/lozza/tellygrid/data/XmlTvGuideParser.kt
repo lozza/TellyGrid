@@ -95,15 +95,7 @@ class XmlTvGuideParser {
                 ?.take(96)
                 .orEmpty()
             val schedule = listedSchedule.ifEmpty {
-                listOf(
-                    Programme(
-                        id = "${catalog.xmlTvId}-listings-unavailable",
-                        title = "Listings unavailable",
-                        synopsis = "This channel is available through ${catalog.providerLabel}.",
-                        startsAt = now,
-                        endsAt = now.plusSeconds(24 * 60 * 60),
-                    ),
-                )
+                listOf(listingsUnavailable(catalog.xmlTvId, catalog.providerLabel, now))
             }
 
             GuideChannel(

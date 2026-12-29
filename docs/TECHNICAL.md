@@ -46,23 +46,23 @@ The wireframe describes the intended remote navigation and playback flow. Use th
 
 | Area | Source |
 |---|---|
-| Guide and fallback data | `data/GuideModels.kt`, `data/SkyGuideRepository.kt`, `data/SampleGuideRepository.kt` |
+| Guide and fallback data | `data/GuideModels.kt`, `data/SkyGuideRepository.kt` |
 | App discovery and handoff | `playback/TvAppDiscovery.kt`, `playback/AppHandoffLauncher.kt`, `ui/ProviderSetupScreen.kt` |
 | Tuner and player | `playback/NativeTvChannelLauncher.kt`, `ui/NativeTvPlayerScreen.kt`, `ui/PlayerScreen.kt` |
 | Home setup and shortcuts | `playback/HomeOverrideAccessibilityService.kt`, `ui/HomeOverrideSetupScreen.kt`, `ui/RemoteButtonsScreen.kt` |
 | Guide, favourites and updates | `ui/GuideScreen.kt`, `data/FavouriteShows.kt`, `update/AppUpdater.kt` |
 
-The APK includes a bundled guide snapshot and channel logos. The guide loader tries the hosted XMLTV feed and can use saved or bundled data when the feed is unavailable. Sample listings are available when usable guide data is missing. While TellyGrid is open it fetches the feed again every two hours, checks when it returns to the screen, and retries after two minutes if a fetch fails. **Refresh** in the Guide fetches it immediately. The hosted feed is updated by GitHub Actions. The [EPG API contract](epg-api-contract.md) describes a proposed backend.
+The APK includes a bundled guide snapshot and channel logos. The guide loader tries the hosted XMLTV feed and can use saved or bundled data when the feed is unavailable. Without any usable listings, channels stay in the Guide marked **Listings unavailable** and can still be opened. While TellyGrid is open it fetches the feed again every two hours, checks when it returns to the screen, and retries after two minutes if a fetch fails. **Refresh** in the Guide fetches it immediately. The hosted feed is updated by GitHub Actions. The [EPG API contract](epg-api-contract.md) describes a proposed backend.
 
 ## Build and run
 
 Use JDK 17 and Android SDK 35. To build locally and run unit tests:
 
 ```sh
-./gradlew test assembleDebug
+./gradlew test assembleRelease
 ```
 
-The debug APK is `app/build/outputs/apk/debug/app-debug.apk`. Use an Android TV emulator for UI checks and a physical TV with the provider apps installed for tuner, remote and playback checks. Keep the APK version, TV model, Android version, provider app version and result with each test.
+The APK to install or publish is `app/build/outputs/apk/release/app-release.apk`. It is optimised, so it runs faster than a debug build, and is signed with the debug key of the PC that built it. Published releases must come from the usual build PC, or updates will not install. Use an Android TV emulator for UI checks and a physical TV with the provider apps installed for tuner, remote and playback checks. Keep the APK version, TV model, Android version, provider app version and result with each test.
 
 ## Sky UK guide updates
 
@@ -85,7 +85,7 @@ creating an APK.
 For automatic daily data, host the generated `guide.xml` over HTTPS and build with:
 
 ```powershell
-.\gradlew.bat assembleDebug -PEPG_URL=https://your-server.example/guide.xml
+.\gradlew.bat assembleRelease -PEPG_URL=https://your-server.example/guide.xml
 ```
 
 At startup the app tries that URL, caches a successful response, then falls back to

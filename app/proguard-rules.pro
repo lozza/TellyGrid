@@ -1,2 +1,2 @@
-# Add release-specific shrinking rules when the backend and playback SDK are selected.
-
+# TellyGrid is open source, so keep names readable: crash reports from testers then make sense.
+-dontobfuscate

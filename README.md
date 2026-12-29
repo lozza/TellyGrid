@@ -47,8 +47,8 @@ If you find a problem, include your TV or box model, Android version and TellyGr
 Use JDK 17 and Android SDK 35.
 
 ```sh
-./gradlew test assembleDebug
-adb install -r app/build/outputs/apk/debug/app-debug.apk
+./gradlew test assembleRelease
+adb install -r app/build/outputs/apk/release/app-release.apk
 ```
 
 [Technical notes](docs/TECHNICAL.md) · [September 2026 development handoff](docs/HANDOFF-2026-09-27.md)
