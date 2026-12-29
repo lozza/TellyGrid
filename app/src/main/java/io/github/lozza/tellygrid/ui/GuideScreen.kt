@@ -69,7 +69,8 @@ import io.github.lozza.tellygrid.data.GuideFilter
 import io.github.lozza.tellygrid.data.GuideSettings
 import io.github.lozza.tellygrid.data.GuideReminder
 import io.github.lozza.tellygrid.data.timelineStartForGuideDate
-import io.github.lozza.tellygrid.data.sevenDayGuideDates
+import io.github.lozza.tellygrid.data.guideStripDates
+import io.github.lozza.tellygrid.data.isGuideWindowOver
 import io.github.lozza.tellygrid.data.sameProgramme
 import io.github.lozza.tellygrid.data.PlaybackTarget
 import io.github.lozza.tellygrid.data.Programme
@@ -104,6 +105,8 @@ fun GuideScreen(
     onOpenHome: () -> Unit,
     onOpenSetup: () -> Unit,
     onOpenSearch: () -> Unit,
+    refreshing: Boolean,
+    onRefresh: () -> Unit,
     settings: GuideSettings,
     onOpenFilter: () -> Unit,
     onClearFilters: () -> Unit,
@@ -129,9 +132,8 @@ fun GuideScreen(
     }
     val windowStart = Instant.ofEpochMilli(windowStartEpochMillis)
     val windowEnd = remember(windowStart) { windowStart.plus(Duration.ofMinutes(windowMinutes)) }
-    val availableDates = remember(channels, now.atZone(zone).toLocalDate()) {
-        sevenDayGuideDates(channels, zone, now.atZone(zone).toLocalDate())
-    }
+    val today = now.atZone(zone).toLocalDate()
+    val availableDates = remember(today) { guideStripDates(today) }
     val firstChannel = channels.firstOrNull { it.id == settings.selectedChannelId } ?: channels.firstOrNull()
     val firstProgramme = firstChannel?.programmes?.firstOrNull {
         it.id == settings.selectedProgrammeId && it.endsAt > windowStart && it.startsAt < windowEnd
@@ -199,6 +201,20 @@ fun GuideScreen(
         focusGeneration++
     }
 
+    // The guide remembers its last position, and the launcher can stay running for days.
+    // Don't stay on a time that has passed when the guide opens, the day changes or fresh
+    // listings arrive, as those no longer include programmes that have ended.
+    // This is local only: saving it could overwrite a search result that is just opening.
+    LaunchedEffect(today, channels) {
+        val current = Instant.now()
+        if (isGuideWindowOver(Instant.ofEpochMilli(windowStartEpochMillis), Duration.ofMinutes(windowMinutes), current)) {
+            val next = current.floorToHalfHour()
+            windowStartEpochMillis = next.toEpochMilli()
+            restoreGridSelection(channels, selectedChannel?.id, next, ::setSelected) { _, _ -> }
+            focusGeneration++
+        }
+    }
+
     LaunchedEffect(channels.isNotEmpty(), focusGeneration) {
         if (channels.isNotEmpty()) {
             // Some TV launchers grant window focus noticeably later than phones.
@@ -257,6 +273,8 @@ fun GuideScreen(
             onOpenHome = onOpenHome,
             onOpenFavourites = onOpenFavourites,
             onOpenSearch = onOpenSearch,
+            refreshing = refreshing,
+            onRefresh = onRefresh,
             filterLabel = settings.headerFilterLabel,
             onOpenFilter = onOpenFilter,
         )
@@ -264,7 +282,7 @@ fun GuideScreen(
         GuideDateStrip(
             dates = availableDates,
             selectedDate = windowStart.atZone(zone).toLocalDate(),
-            today = now.atZone(zone).toLocalDate(),
+            today = today,
             onMoveDown = {
                 // If the selected tile is on screen, focus it straight away. If it has
                 // scrolled out of the lazy list, scroll back to it and focus it next frame.
@@ -272,7 +290,7 @@ fun GuideScreen(
                 true
             },
             onDateSelected = { date ->
-                if (date == now.atZone(zone).toLocalDate()) jumpToNow() else jumpToDate(date)
+                if (date == today) jumpToNow() else jumpToDate(date)
             },
         )
         Spacer(Modifier.height(8.dp))
@@ -402,6 +420,8 @@ private fun GuideHeader(
     onOpenHome: () -> Unit,
     onOpenFavourites: () -> Unit,
     onOpenSearch: () -> Unit,
+    refreshing: Boolean,
+    onRefresh: () -> Unit,
     filterLabel: String,
     onOpenFilter: () -> Unit,
 ) {
@@ -430,6 +450,8 @@ private fun GuideHeader(
             HeaderButton(text = "SEARCH", onClick = onOpenSearch)
             Spacer(Modifier.width(9.dp))
             HeaderButton(text = filterLabel, onClick = onOpenFilter)
+            Spacer(Modifier.width(9.dp))
+            HeaderButton(text = if (refreshing) "UPDATING…" else "REFRESH", onClick = onRefresh)
             Spacer(Modifier.width(9.dp))
             HeaderButton(text = "SETTINGS", onClick = onOpenSetup)
             Spacer(Modifier.width(16.dp))
@@ -696,7 +718,8 @@ private fun ChannelTimelineRow(
                 .clip(RoundedCornerShape(2.dp))
                 .background(InkRaised),
         ) {
-            visible.forEachIndexed { index, programme ->
+            // Keyed so a refresh that drops ended programmes keeps focus on the same tile.
+            visible.forEachIndexed { index, programme -> key(programme.id) {
                 val clippedStart = maxOf(programme.startsAt, windowStart)
                 val clippedEnd = minOf(programme.endsAt, windowEnd)
                 val startMinutes = Duration.between(windowStart, clippedStart).toMillis() / 60_000f
@@ -722,7 +745,7 @@ private fun ChannelTimelineRow(
                     onClick = { onClick(programme) },
                     onLongClick = { onDetails(programme) },
                 )
-            }
+            } }
             if (visible.isEmpty()) {
                 Text(
                     text = "SCHEDULE UNAVAILABLE",

@@ -8,6 +8,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
+import android.widget.Toast
 import android.app.role.RoleManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -18,14 +19,21 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import io.github.lozza.tellygrid.update.AppUpdater
 import io.github.lozza.tellygrid.data.SampleGuideRepository
 import io.github.lozza.tellygrid.data.SkyGuideRepository
+import io.github.lozza.tellygrid.data.isGuideRefreshDue
 import io.github.lozza.tellygrid.data.ProviderRegistry
 import io.github.lozza.tellygrid.data.GuideViewModel
 import io.github.lozza.tellygrid.data.TvPublishedRecommendations
@@ -53,6 +61,8 @@ class MainActivity : ComponentActivity() {
     private val homeOverrideEnabled = mutableStateOf(true)
     private val homeOverrideSkipped = mutableStateOf(false)
     private val installedAppsRefresh = mutableStateOf(0)
+    private var lastGuideAttemptMillis: Long? = null
+    private var lastGuideAttemptSucceeded = false
     private val packageChangeReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             installedAppsRefresh.value++
@@ -97,6 +107,8 @@ class MainActivity : ComponentActivity() {
                 notificationsAllowed = ReminderScheduler.notificationsAllowed(this@MainActivity)
             }
             var channels by remember { mutableStateOf(sampleChannels) }
+            var guideRefreshing by remember { mutableStateOf(false) }
+            val guideScope = rememberCoroutineScope()
             var guideStatus by remember { mutableStateOf("Loading Sky listings…") }
             var publishedRecommendations by remember { mutableStateOf(TvPublishedRecommendations()) }
             var bbcIplayerEpisodes by remember { mutableStateOf(emptyList<BbcIplayerEpisode>()) }
@@ -117,14 +129,44 @@ class MainActivity : ComponentActivity() {
             }
             val selections = guideSettings.providerSelections
 
-            LaunchedEffect(Unit) {
-                runCatching {
-                    withContext(Dispatchers.IO) { SkyGuideRepository(this@MainActivity).load() }
-                }.onSuccess { result ->
+            /** Loads the listings and reports whether the feed was reached. */
+            suspend fun refreshGuide(force: Boolean): Boolean {
+                guideRefreshing = true
+                return try {
+                    val result = withContext(Dispatchers.IO) {
+                        SkyGuideRepository(this@MainActivity).load(force)
+                    }
                     channels = result.channels
                     guideStatus = result.status
-                }.onFailure {
-                    guideStatus = "Sky listings unavailable — showing demo data"
+                    result.refreshed
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    guideStatus = "TV guide refresh failed"
+                    false
+                } finally {
+                    guideRefreshing = false
+                }.also { refreshed ->
+                    lastGuideAttemptMillis = System.currentTimeMillis()
+                    lastGuideAttemptSucceeded = refreshed
+                }
+            }
+
+            // As the TV's launcher this activity can live for weeks, far longer than the
+            // two-day feed, so check on every return to the screen and while it stays open.
+            LaunchedEffect(Unit) {
+                repeatOnLifecycle(Lifecycle.State.STARTED) {
+                    while (true) {
+                        if (!guideRefreshing && isGuideRefreshDue(
+                                lastGuideAttemptMillis,
+                                lastGuideAttemptSucceeded,
+                                System.currentTimeMillis(),
+                            )
+                        ) {
+                            guideScope.launch { refreshGuide(force = false) }
+                        }
+                        delay(60_000)
+                    }
                 }
             }
 
@@ -171,6 +213,17 @@ class MainActivity : ComponentActivity() {
                 UnifiedGuideApp(
                     channels = channels,
                     guideStatus = guideStatus,
+                    guideRefreshing = guideRefreshing,
+                    onRefreshGuide = {
+                        if (!guideRefreshing) guideScope.launch {
+                            val message = if (refreshGuide(force = true)) {
+                                "TV guide updated"
+                            } else {
+                                "Couldn't update the TV guide. Check the TV's internet connection."
+                            }
+                            Toast.makeText(this@MainActivity, message, Toast.LENGTH_LONG).show()
+                        }
+                    },
                     onHandoff = { target -> launcher.launch(target, selections[target.provider.id]) },
                     onLaunchInstalledApp = { app ->
                         launcher.launch(app).also { result ->

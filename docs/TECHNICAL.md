@@ -52,7 +52,7 @@ The wireframe describes the intended remote navigation and playback flow. Use th
 | Home setup and shortcuts | `playback/HomeOverrideAccessibilityService.kt`, `ui/HomeOverrideSetupScreen.kt`, `ui/RemoteButtonsScreen.kt` |
 | Guide, favourites and updates | `ui/GuideScreen.kt`, `data/FavouriteShows.kt`, `update/AppUpdater.kt` |
 
-The APK includes a bundled guide snapshot and channel logos. The guide loader tries the hosted XMLTV feed and can use saved or bundled data when the feed is unavailable. Sample listings are available when usable guide data is missing. The hosted feed is updated by GitHub Actions. The [EPG API contract](epg-api-contract.md) describes a proposed backend.
+The APK includes a bundled guide snapshot and channel logos. The guide loader tries the hosted XMLTV feed and can use saved or bundled data when the feed is unavailable. Sample listings are available when usable guide data is missing. While TellyGrid is open it fetches the feed again every two hours, checks when it returns to the screen, and retries after two minutes if a fetch fails. **Refresh** in the Guide fetches it immediately. The hosted feed is updated by GitHub Actions. The [EPG API contract](epg-api-contract.md) describes a proposed backend.
 
 ## Build and run
 
