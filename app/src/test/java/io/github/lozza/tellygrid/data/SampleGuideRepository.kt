@@ -5,7 +5,7 @@ import java.time.Duration
 import java.time.Instant
 import java.time.temporal.ChronoUnit
 
-/** Replace with a licensed EPG/API repository before shipping. */
+/** Made-up listings for unit tests. Never ship these: the app showed them as real programmes. */
 class SampleGuideRepository(private val clock: Clock = Clock.systemUTC()) {
     fun channels(): List<GuideChannel> {
         val hour = Instant.now(clock).truncatedTo(ChronoUnit.HOURS)
@@ -46,7 +46,7 @@ class SampleGuideRepository(private val clock: Clock = Clock.systemUTC()) {
                 terrestrialLcn = number.takeIf { it in 1..5 },
             ),
             programmes = listOf(
-                Programme("$id-now", nowTitle, "Illustrative guide data — connect a licensed EPG for production.", firstStart, firstEnd),
+                Programme("$id-now", nowTitle, "Sample programme", firstStart, firstEnd),
                 Programme("$id-next", nextTitle, "Up next", firstEnd, firstEnd.plus(Duration.ofMinutes(60))),
             ),
         )

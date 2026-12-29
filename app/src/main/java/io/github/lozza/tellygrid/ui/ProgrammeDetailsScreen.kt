@@ -78,16 +78,17 @@ fun ProgrammeDetailsScreen(
         )
         Spacer(Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
-            DetailAction(label = detailWatchLabel(channel, programme), primary = true, initialFocus = true, onClick = onWatch)
-            // The "record" option: saves this show (any airing of it) to the Favourites tab.
-            DetailAction(label = if (isFavouriteShow) "REMOVE FROM FAVOURITES" else "● ADD TO FAVOURITES", onClick = onToggleFavouriteShow)
-            DetailAction(label = if (isFavourite) "UNFAVOURITE CHANNEL" else "FAVOURITE CHANNEL", onClick = onToggleFavourite)
+            // Not on yet: the reminder is the useful button, and watching means the channel as it is now.
             if (canRemind) {
-                DetailAction(label = if (hasReminder) "CANCEL REMINDER" else "SET REMINDER", onClick = onToggleReminder)
+                DetailAction(label = if (hasReminder) "CANCEL REMINDER" else "SET REMINDER", primary = true, initialFocus = true, onClick = onToggleReminder)
                 if (!notificationsAllowed) {
                     DetailAction(label = "ENABLE TV ALERTS", onClick = onRequestNotificationPermission)
                 }
             }
+            DetailAction(label = detailWatchLabel(channel, programme, later = canRemind), primary = !canRemind, initialFocus = !canRemind, onClick = onWatch)
+            // The "record" option: saves this show (any airing of it) to the Favourites tab.
+            DetailAction(label = if (isFavouriteShow) "REMOVE FROM FAVOURITES" else "● ADD TO FAVOURITES", onClick = onToggleFavouriteShow)
+            DetailAction(label = if (isFavourite) "UNFAVOURITE CHANNEL" else "FAVOURITE CHANNEL", onClick = onToggleFavourite)
             DetailAction(label = "HIDE CHANNEL", onClick = onHideChannel)
             DetailAction(label = "BACK", onClick = onBack)
         }
@@ -132,10 +133,10 @@ private fun DetailAction(label: String, primary: Boolean = false, initialFocus: 
     )
 }
 
-private fun detailWatchLabel(channel: GuideChannel, programme: Programme): String = when (val target = channel.playback) {
+private fun detailWatchLabel(channel: GuideChannel, programme: Programme, later: Boolean): String = when (val target = channel.playback) {
     is PlaybackTarget.ProviderHandoff -> when {
         programme.contentUri != null -> "OPEN EPISODE"
-        target.terrestrialLcn != null -> "WATCH LIVE"
+        target.terrestrialLcn != null -> if (later) "WATCH CHANNEL NOW" else "WATCH LIVE"
         else -> "OPEN ${target.provider.displayName.uppercase()}"
     }
     is PlaybackTarget.LicensedStream -> "WATCH"

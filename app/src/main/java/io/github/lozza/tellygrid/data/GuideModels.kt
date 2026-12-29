@@ -116,6 +116,28 @@ data class Programme(
     val programmeIntent: ProviderProgrammeIntent? = null,
 )
 
+private const val LISTINGS_UNAVAILABLE_SUFFIX = "-listings-unavailable"
+
+/** Stands in for a channel's schedule when there are no listings, so it can still be opened. */
+fun listingsUnavailable(id: String, providerLabel: String, now: Instant) = Programme(
+    id = "$id$LISTINGS_UNAVAILABLE_SUFFIX",
+    title = "Listings unavailable",
+    synopsis = "This channel is available through $providerLabel.",
+    startsAt = now,
+    endsAt = now.plusSeconds(24 * 60 * 60),
+)
+
+val Programme.isListed: Boolean get() = !id.endsWith(LISTINGS_UNAVAILABLE_SUFFIX)
+
+fun Programme.isOnAt(now: Instant): Boolean = startsAt <= now && now < endsAt
+
+/**
+ * Selecting a later programme shows its details and reminder instead of tuning to whatever
+ * the channel is showing now. One with its own provider link can be opened straight away.
+ */
+fun Programme.opensDetailsAt(now: Instant): Boolean =
+    startsAt > now && contentUri == null && programmeIntent == null
+
 data class GuideChannel(
     val id: String,
     val number: Int,
