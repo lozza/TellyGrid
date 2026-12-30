@@ -62,6 +62,9 @@ fun ProviderSetupScreen(
     onResetOrder: () -> Unit,
     onRestoreHiddenChannels: () -> Unit,
     onRegionChanged: (TvRegion) -> Unit,
+    /** Straight to "What you watch on", for someone with nothing to watch. */
+    startWithWatching: Boolean,
+    watchingSetup: @Composable (onBack: () -> Unit) -> Unit,
     homeOverrideEnabled: Boolean,
     onEnableHomeOverride: () -> Unit,
     onOpenHomeSettings: () -> Unit,
@@ -98,6 +101,12 @@ fun ProviderSetupScreen(
     var showingRemoteButtons by remember { mutableStateOf(false) }
     if (showingRemoteButtons) {
         RemoteButtonsScreen(homeOverrideEnabled, onEnableHomeOverride, onBack = { showingRemoteButtons = false })
+        return
+    }
+
+    var showingWatching by remember { mutableStateOf(startWithWatching) }
+    if (showingWatching) {
+        watchingSetup { showingWatching = false }
         return
     }
 
@@ -165,6 +174,14 @@ fun ProviderSetupScreen(
                     )
                 }
                 item { SettingsSection("The Guide") }
+                item {
+                    SetupRow(
+                        title = "What you watch on",
+                        detail = "Your apps and Freeview. Untick what you don't use, or add something new",
+                        onClick = { rowFocus.returnTo("What you watch on"); showingWatching = true },
+                        rowFocus = rowFocus,
+                    )
+                }
                 item {
                     SettingsRow(
                         title = "Where you live",

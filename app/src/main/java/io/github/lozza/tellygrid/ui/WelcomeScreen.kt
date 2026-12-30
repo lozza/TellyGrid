@@ -22,7 +22,7 @@ import androidx.compose.ui.unit.sp
 import io.github.lozza.tellygrid.R
 import io.github.lozza.tellygrid.data.TvRegion
 
-/** The first thing anyone sees. One question, then straight on to the Home button. */
+/** The first thing anyone sees. One question, then on to what they watch. */
 @Composable
 fun WelcomeScreen(onRegionChosen: (TvRegion) -> Unit) {
     BackHandler {}
@@ -33,8 +33,12 @@ fun WelcomeScreen(onRegionChosen: (TvRegion) -> Unit) {
         ) {
             Image(painterResource(R.drawable.logo_full), "TellyGrid", Modifier.height(34.dp))
             Spacer(Modifier.height(26.dp))
-            Text("Hello! Where do you live?", color = ScreenPaper, fontSize = 34.sp, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(10.dp))
+            Text("Hello!", color = ScreenPaper, fontSize = 34.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(8.dp))
+            Text("TellyGrid puts your channels and apps in one guide, so you can see what's on.", color = ScreenPaper, fontSize = 18.sp)
+            Spacer(Modifier.height(30.dp))
+            Text("Where do you live?", color = ScreenPaper, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(8.dp))
             Text(
                 "A few channels have different numbers around the UK, so this makes sure the right one opens. " +
                     "You can change it later in Settings.",
@@ -43,7 +47,7 @@ fun WelcomeScreen(onRegionChosen: (TvRegion) -> Unit) {
                 lineHeight = 23.sp,
                 modifier = Modifier.widthIn(max = 640.dp),
             )
-            Spacer(Modifier.height(28.dp))
+            Spacer(Modifier.height(22.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 TvRegion.entries.forEach { region ->
                     SetupButton(region.label, { onRegionChosen(region) }, primary = region == TvRegion.entries.first())

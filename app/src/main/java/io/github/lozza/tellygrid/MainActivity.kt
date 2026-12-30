@@ -15,10 +15,12 @@ import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.setValue
@@ -50,8 +52,10 @@ import io.github.lozza.tellygrid.playback.HomeOverrideAccessibilityService
 import io.github.lozza.tellygrid.playback.NativeTvChannelLauncher
 import io.github.lozza.tellygrid.playback.ReminderScheduler
 import io.github.lozza.tellygrid.playback.TvAppDiscovery
+import io.github.lozza.tellygrid.playback.Tuner
 import io.github.lozza.tellygrid.playback.TvApps
 import io.github.lozza.tellygrid.ui.AppIcons
+import io.github.lozza.tellygrid.ui.WatchingSetupScreen
 import io.github.lozza.tellygrid.ui.WelcomeScreen
 import io.github.lozza.tellygrid.ui.UnifiedGuideApp
 import io.github.lozza.tellygrid.ui.HomeOverrideSetupScreen
@@ -128,6 +132,12 @@ class MainActivity : ComponentActivity() {
                 recommendationsRefresh.value++
             }
             var apps by remember { mutableStateOf(TvApps()) }
+            var tuner by remember { mutableStateOf(Tuner()) }
+            // Asked again on every return, as the channels may just have been tuned in.
+            LaunchedEffect(recommendationsRefresh.value, tvListingsAllowed) {
+                tuner = withContext(Dispatchers.IO) { nativeTv.tuner() }
+            }
+            var regionChosen by rememberSaveable { mutableStateOf(false) }
             LaunchedEffect(appsVersion) {
                 // Updating one app sends a few messages in a row, so wait for the last of them.
                 if (apps.loaded) delay(500)
@@ -215,11 +225,33 @@ class MainActivity : ComponentActivity() {
                 guideViewModel.reconcileReminders(notificationsAllowed)
             }
 
-            if (!welcomed.value) {
+            val watchingSetup: @Composable (String, () -> Unit, () -> Unit) -> Unit = { doneLabel, onDone, onBack ->
+                WatchingSetupScreen(
+                    apps = apps,
+                    tuner = tuner,
+                    settings = guideSettings,
+                    onAppUsed = { packageName, used -> guideViewModel.setAppUsed(packageName, used) },
+                    onUsesAerial = { guideViewModel.setUsesAerial(it) },
+                    onFindChannels = {
+                        when {
+                            !tvListingsAllowed -> tvListingsPermissionLauncher.launch(TV_LISTINGS_PERMISSION)
+                            !openAndroidSettings() -> toast("Tune your channels in from your TV's settings, then come back here.")
+                        }
+                    },
+                    onGetApp = { app -> if (!openStorePage(app.packageName)) toast("Your TV wouldn't open its app store. Look for ${app.name} there.") },
+                    doneLabel = doneLabel,
+                    onDone = onDone,
+                    onBack = onBack,
+                )
+            }
+
+            if (!welcomed.value && regionChosen) {
+                watchingSetup("Continue", ::setWelcomed) { regionChosen = false }
+            } else if (!welcomed.value) {
                 WelcomeScreen(
                     onRegionChosen = { region ->
                         guideViewModel.setRegion(region)
-                        setWelcomed()
+                        regionChosen = true
                     },
                 )
             } else if (!homeOverrideEnabled.value && !homeOverrideSkipped.value) {
@@ -297,6 +329,9 @@ class MainActivity : ComponentActivity() {
                     hiddenWatchNextPackages = guideSettings.hiddenWatchNextPackages,
                     onToggleWatchNextApp = guideViewModel::toggleWatchNextApp,
                     onResolveNativeChannel = nativeTv::resolve,
+                    tuner = tuner,
+                    onAppUsed = { packageName, used -> guideViewModel.setAppUsed(packageName, used) },
+                    watchingSetup = { onBack -> watchingSetup("Done", onBack, onBack) },
                     onNativeChannelFallback = { channel ->
                         nativeTv.launchExternal(channel)
                             ?: io.github.lozza.tellygrid.playback.LaunchResult.Failed(
@@ -409,6 +444,15 @@ class MainActivity : ComponentActivity() {
             Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME),
             PackageManager.MATCH_DEFAULT_ONLY,
         )?.activityInfo?.packageName == packageName
+
+    private fun toast(message: String) = Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+
+    private fun openStorePage(app: String): Boolean =
+        listOf("market://details?id=$app", "https://play.google.com/store/apps/details?id=$app").any { link ->
+            runCatching {
+                startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(link)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }.isSuccess
+        }
 
     private fun openHomeRoleSettings() {
         if (android.os.Build.VERSION.SDK_INT >= 29) {

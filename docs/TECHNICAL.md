@@ -30,7 +30,7 @@ These are routes the app attempts. The installed app, TV tuner, account and regi
 | NOW and Pluto TV | The catalogue includes provider channel links. The older TV records cover Sky Atlantic in NOW and selected channels in Pluto TV. |
 | TNT Sports 1–4 | The Guide uses Sky listings and can hand off to the installed HBO Max app. Exact-channel playback and subscriber playback still need a device check. |
 
-On the reference Philips TV, the manufacturer BBC and ITV wrappers rejected the attempted Freeview handoff with `FVP-05-017`. The recorded tuner checks used a different route through Android's `TvView`. Tuning on other manufacturers still needs physical TV testing.
+On the reference Philips TV, the manufacturer BBC and ITV wrappers rejected the attempted Freeview handoff with `FVP-05-017`. The recorded tuner checks used a different route through Android's `TvView`. Tuning on other manufacturers still needs physical TV testing. Where there is no Philips channel list, TellyGrid looks in Android's own one, which needs permission to read TV listings. That route hasn't been tried on a TV yet.
 
 ## Launcher and updates
 
@@ -47,13 +47,13 @@ The wireframe describes the intended remote navigation and playback flow. Use th
 | Area | Source |
 |---|---|
 | Guide listings | `data/GuideModels.kt`, `data/SkyGuideRepository.kt`, `data/XmlTvGuideParser.kt`, `data/GuideCache.kt` |
-| App discovery and handoff | `playback/TvAppDiscovery.kt`, `playback/AppHandoffLauncher.kt`, `ui/ProviderSetupScreen.kt` |
+| App discovery and handoff | `playback/TvAppDiscovery.kt`, `playback/AppHandoffLauncher.kt`, `ui/ProviderSetupScreen.kt`, `ui/WatchingSetupScreen.kt`, `data/FreeApps.kt` |
 | Tuner and player | `playback/NativeTvChannelLauncher.kt`, `ui/NativeTvPlayerScreen.kt`, `ui/LiveGuide.kt` |
 | Home setup and shortcuts | `playback/HomeOverrideAccessibilityService.kt`, `ui/WelcomeScreen.kt`, `ui/HomeOverrideSetupScreen.kt`, `ui/RemoteButtonsScreen.kt` |
 | Home, Apps and Watchlist pages | `ui/LauncherScreens.kt`, `ui/AppIcons.kt`, `ui/RemoteImage.kt` |
 | Guide, favourites and updates | `ui/GuideScreen.kt`, `data/GuideCursor.kt`, `data/FavouriteShows.kt`, `update/AppUpdater.kt` |
 
-The Guide is a single focusable grid. `data/GuideCursor.kt` decides where each press goes and `ui/GuideScreen.kt` draws it, so adding a key or changing how the arrows behave starts in the first of those. By default the Guide leaves out channels this TV has no way of opening. **Guide preferences → Channels to show** brings them back. Live TV draws the same grid, four channels high, over the picture. It lists only channels the tuner can open, because TellyGrid can't draw over the picture in other apps.
+The Guide is a single focusable grid. `data/GuideCursor.kt` decides where each press goes and `ui/GuideScreen.kt` draws it, so adding a key or changing how the arrows behave starts in the first of those. By default the Guide leaves out channels this TV has no way of opening: the number isn't tuned in, and its app isn't installed or was unticked under **Settings → What you watch on**. Channels with no app of their own, such as Challenge, use `ProviderRegistry.freeview` and only show when tuned in. **Guide preferences → Channels to show** brings them back. Live TV draws the same grid, four channels high, over the picture. It lists only channels the tuner can open, because TellyGrid can't draw over the picture in other apps.
 
 The APK includes channel logos but no listings. The guide loader fetches the hosted XMLTV feed and saves it on the TV, along with a ready-parsed copy that opens faster, and uses those when the feed is unavailable. Without any usable listings, channels stay in the Guide marked **Listings unavailable** and can still be opened. While TellyGrid is open it fetches the feed again every two hours, checks when it returns to the screen, and retries after two minutes if a fetch fails. **Refresh** in the Guide fetches it immediately. The hosted feed is updated by GitHub Actions. The [EPG API contract](epg-api-contract.md) describes a proposed backend.
 

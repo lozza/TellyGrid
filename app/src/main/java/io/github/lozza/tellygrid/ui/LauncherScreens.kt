@@ -196,6 +196,9 @@ fun LauncherHomeScreen(
     onOpenBbcIplayerEpisode: (BbcIplayerEpisode) -> Unit,
     launcherAppOrder: List<String>,
     hiddenWatchNextPackages: Set<String>,
+    /** No channels this TV can open and no apps to put here. */
+    nothingToWatch: Boolean,
+    onSetUpWatching: () -> Unit,
     favouriteKeys: Set<String>,
     onToggleFavourite: (FavouriteShow) -> Unit,
 ) {
@@ -313,7 +316,16 @@ fun LauncherHomeScreen(
             // navigation bar, and the first row of apps sits over its lower edge.
             // Coming back up to the banner, the menu or Your apps shows the whole top screen.
             Box((if (heroSlides?.isEmpty() == true) Modifier else Modifier.fillMaxWidth().height(540.dp)).scrollsAsOne()) {
-                if (heroSlides?.isEmpty() == true) {
+                if (nothingToWatch) {
+                    Column(Modifier.padding(start = 50.dp, top = 150.dp)) {
+                        Text("There's nothing to watch here yet", color = LauncherPaper, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+                        Text(
+                            "Add a free app or tune in your aerial, and it'll show up here.",
+                            color = ScreenMuted, fontSize = 16.sp, modifier = Modifier.padding(top = 8.dp, bottom = 22.dp),
+                        )
+                        SetupButton("Choose what you watch on", onSetUpWatching, primary = false)
+                    }
+                } else if (heroSlides?.isEmpty() == true) {
                     Box(Modifier.padding(top = 84.dp)) {
                         FeaturedHero(featuredChannel, featuredProgramme, featuredTitle, featuredSynopsis) { onOpenPage(TopPage.GUIDE) }
                     }
@@ -585,6 +597,8 @@ private fun GuideChannel.providerId(): ProviderId? = (playback as? PlaybackTarge
 @Composable
 fun LauncherAppsScreen(
     installedApps: List<InstalledTvApp>,
+    /** Left off Home, but still listed here. */
+    unusedPackages: Set<String>,
     appOrder: List<String>,
     onAppOrderChanged: (List<String>) -> Unit,
     watchNextPublishers: Set<String>,
@@ -596,7 +610,7 @@ fun LauncherAppsScreen(
 ) {
     val watchNextApps = installedApps.filter { it.packageName in watchNextPublishers }.sortedBy { it.label.lowercase() }
     var showHomeSettings by remember { mutableStateOf(false) }
-    val orderedHomeApps = homeAppsFor(installedApps, appOrder)
+    val orderedHomeApps = homeAppsFor(installedApps.filter { it.packageName !in unusedPackages }, appOrder)
     val orderedApps = orderLauncherApps(installedApps, emptyList())
     val streamingApps = orderedApps.filter(::isHomeStreamingApp)
     val otherApps = orderedApps.filterNot(::isHomeStreamingApp)
@@ -746,20 +760,21 @@ private fun AppGrid(
     }
 }
 
-/** The UK's own players and YouTube, as opposed to a TV maker's Freeview wrapper around them. */
+/** The apps with channels in the Guide, and YouTube, as opposed to a TV maker's Freeview wrapper around them. */
 private val FreePlayerPackages: Set<String> =
-    listOf(ProviderRegistry.bbc, ProviderRegistry.itvx, ProviderRegistry.channel4, ProviderRegistry.five)
+    ProviderRegistry.all
         .flatMap { it.packageCandidates }
         .filterNot { it.startsWith("uk.co.freeview.") }
         .toSet() + "com.google.android.youtube.tv"
 
-private fun isHomeStreamingApp(app: InstalledTvApp): Boolean {
+internal fun isHomeStreamingApp(app: InstalledTvApp): Boolean {
     if (app.packageName in FreePlayerPackages) return true
     val searchable = "${app.label} ${app.packageName}".lowercase()
     return searchable.contains("netflix") ||
         searchable.contains("prime video") || searchable.contains("primevideo") ||
         searchable.contains("now tv") || searchable.contains("nowtv") ||
         searchable.contains("hbo max") || searchable.contains("hbomax") || searchable.contains("com.wbd.stream") ||
+        searchable.contains("appletv") || searchable.contains("paramount") || searchable.contains("plexapp") ||
         searchable.contains("disney+") || searchable.contains("disneyplus")
 }
 

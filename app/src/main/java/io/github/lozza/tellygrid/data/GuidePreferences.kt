@@ -81,6 +81,10 @@ data class GuideSettings(
     val region: TvRegion = TvRegion.ENGLAND_NI,
     /** Off by default: the Guide leaves out channels this TV has no way of opening. */
     val showAllChannels: Boolean = false,
+    /** Unticked under "What you watch on", so left off Home and out of the Guide. Still on the Apps page. */
+    val unusedPackages: Set<String> = emptySet(),
+    /** False once someone has said they don't watch Freeview through an aerial. */
+    val usesAerial: Boolean = true,
     /** Newest first. */
     val recentSearches: List<String> = emptyList(),
 )
@@ -120,6 +124,8 @@ class GuidePreferences(private val context: Context) {
         val region = stringPreferencesKey("tv_region")
         val showAllChannels = booleanPreferencesKey("show_all_channels")
         val recentSearches = stringPreferencesKey("recent_searches")
+        val unusedPackages = stringSetPreferencesKey("unused_packages")
+        val usesAerial = booleanPreferencesKey("uses_aerial")
 
         fun providerSelection(providerId: ProviderId) =
             stringPreferencesKey("provider_selection_${providerId.name.lowercase()}")
@@ -154,6 +160,8 @@ class GuidePreferences(private val context: Context) {
                     .sortedByDescending { it.addedAtMillis },
                 region = values[Keys.region].enumOrDefault(TvRegion.ENGLAND_NI),
                 showAllChannels = values[Keys.showAllChannels] ?: false,
+                unusedPackages = values[Keys.unusedPackages].orEmpty(),
+                usesAerial = values[Keys.usesAerial] ?: true,
                 recentSearches = values[Keys.recentSearches]?.lines()?.filter(String::isNotBlank).orEmpty(),
             )
         }
@@ -233,6 +241,13 @@ class GuidePreferences(private val context: Context) {
     }
 
     suspend fun setShowAllChannels(show: Boolean) = context.guideDataStore.edit { it[Keys.showAllChannels] = show }
+
+    suspend fun setAppUsed(packageName: String, used: Boolean) = context.guideDataStore.edit { values ->
+        val unused = values[Keys.unusedPackages].orEmpty()
+        values[Keys.unusedPackages] = if (used) unused - packageName else unused + packageName
+    }
+
+    suspend fun setUsesAerial(uses: Boolean) = context.guideDataStore.edit { it[Keys.usesAerial] = uses }
 
     suspend fun addRecentSearch(query: String) = context.guideDataStore.edit { values ->
         values[Keys.recentSearches] = withRecentSearch(values[Keys.recentSearches]?.lines().orEmpty(), query).joinToString("\n")
@@ -340,6 +355,8 @@ class GuideViewModel(application: Application) : AndroidViewModel(application) {
         clearFilters()
     }
     fun setShowAllChannels(show: Boolean) = viewModelScope.launch { preferences.setShowAllChannels(show) }
+    fun setAppUsed(packageName: String, used: Boolean) = viewModelScope.launch { preferences.setAppUsed(packageName, used) }
+    fun setUsesAerial(uses: Boolean) = viewModelScope.launch { preferences.setUsesAerial(uses) }
     fun addRecentSearch(query: String) = viewModelScope.launch { preferences.addRecentSearch(query) }
     fun clearRecentSearches() = viewModelScope.launch { preferences.clearRecentSearches() }
     fun setDensity(density: GuideDensity) = viewModelScope.launch { preferences.setDensity(density) }

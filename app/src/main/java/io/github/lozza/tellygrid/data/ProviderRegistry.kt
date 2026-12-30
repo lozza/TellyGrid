@@ -32,7 +32,7 @@ object ProviderRegistry {
     val u = ProviderApp(
         id = ProviderId.U,
         displayName = "U",
-        packageCandidates = listOf("uk.co.freeview.uktv"),
+        packageCandidates = listOf("uk.co.freeview.uktv", "uk.co.uktv.dave"),
         discoveryTerms = listOf("u&", "uktv", "dave", "drama", "yesterday"),
         discoveryUris = emptyList(),
     )
@@ -68,6 +68,15 @@ object ProviderRegistry {
         packageCandidates = listOf("tv.pluto.android"),
         discoveryTerms = listOf("pluto", "pluto tv"),
         discoveryUris = listOf("https://pluto.tv/"),
+    )
+
+    /** Channels that only come through the aerial. There's no app for these, so it isn't in [all]. */
+    val freeview = ProviderApp(
+        id = ProviderId.FREEVIEW,
+        displayName = "Freeview",
+        packageCandidates = emptyList(),
+        discoveryTerms = emptyList(),
+        discoveryUris = emptyList(),
     )
 
     val all = listOf(bbc, itvx, channel4, five, u, now, discoveryPlus, hboMax, pluto)

@@ -12,6 +12,7 @@ enum class ProviderId {
     DISCOVERY_PLUS,
     HBO_MAX,
     PLUTO_TV,
+    FREEVIEW,
     OWNED_STREAM
 }
 

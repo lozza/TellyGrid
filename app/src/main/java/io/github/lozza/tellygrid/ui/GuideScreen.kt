@@ -121,6 +121,8 @@ private val dayFormatter = DateTimeFormatter.ofPattern("EEE d")
 fun GuideScreen(
     channels: List<GuideChannel>,
     loading: Boolean,
+    /** Not a single channel this TV can open, rather than a filter with none. */
+    nothingToWatch: Boolean,
     /** Only when something needs saying. */
     status: String?,
     onProgrammeSelected: (GuideChannel, Programme) -> Unit,
@@ -301,6 +303,7 @@ fun GuideScreen(
             ) {
                 when {
                     loading -> GridMessage("Loading the TV guide…", null)
+                    nothingToWatch -> GridMessage("There's nothing to watch here yet", "Press OK to choose what you watch on")
                     channels.isEmpty() -> GridMessage("No channels match that filter", "Press OK to show them all")
                     else -> {
                         // Shared out exactly, so there is never half a channel at the bottom.

@@ -61,7 +61,7 @@ class TvRegionTest {
         val four = channels.named("channel-4")
         assertEquals("five", tunerChannelsFrom(channels, four, 1).first().id)
         assertEquals("itv1", tunerChannelsFrom(channels, four, -1).first().id)
-        assertEquals("bbc-parliament", tunerChannelsFrom(channels, channels.named("bbc-one"), -1).first().id)
+        assertEquals("gb-news", tunerChannelsFrom(channels, channels.named("bbc-one"), -1).first().id)
         assertTrue(tunerChannelsFrom(channels, four, 1).all { it.freeviewNumber != null })
     }
 

@@ -31,6 +31,34 @@
   <channel site="sky.com" site_id="GB#2088" lang="en" xmltv_id="cbeebies">CBeebies HD</channel>
   <channel site="sky.com" site_id="GB#2085" lang="en" xmltv_id="bbc-news">BBC NEWS HD</channel>
   <channel site="sky.com" site_id="GB#3020" lang="en" xmltv_id="bbc-parliament">BBC Parl HD</channel>
+  <channel site="sky.com" site_id="GB#1670" lang="en" xmltv_id="channel-4-plus-1">Channel 4+1</channel>
+  <channel site="sky.com" site_id="GB#6241" lang="en" xmltv_id="itv2-plus-1">ITV2+1</channel>
+  <channel site="sky.com" site_id="GB#3300" lang="en" xmltv_id="e4-plus-1">E4+1</channel>
+  <channel site="sky.com" site_id="GB#4266" lang="en" xmltv_id="great-tv">Great! TV</channel>
+  <channel site="sky.com" site_id="GB#6155" lang="en" xmltv_id="itv1-plus-1">ITV1+1</channel>
+  <channel site="sky.com" site_id="GB#1839" lang="en" xmltv_id="five-plus-1">5+1</channel>
+  <channel site="sky.com" site_id="GB#4610" lang="en" xmltv_id="legend">Legend</channel>
+  <channel site="sky.com" site_id="GB#3708" lang="en" xmltv_id="great-action">Great! Action</channel>
+  <channel site="sky.com" site_id="GB#1629" lang="en" xmltv_id="film4-plus-1">Film4+1</channel>
+  <channel site="sky.com" site_id="GB#2202" lang="en" xmltv_id="challenge">Challenge</channel>
+  <channel site="sky.com" site_id="GB#3709" lang="en" xmltv_id="great-mystery">Great! Mystery</channel>
+  <channel site="sky.com" site_id="GB#3643" lang="en" xmltv_id="great-romance">Great! Romance</channel>
+  <channel site="sky.com" site_id="GB#6261" lang="en" xmltv_id="itv3-plus-1">ITV3+1</channel>
+  <channel site="sky.com" site_id="GB#6274" lang="en" xmltv_id="itv4-plus-1">ITV4+1</channel>
+  <channel site="sky.com" site_id="GB#1081" lang="en" xmltv_id="u-drama-plus-1">U&amp;Drama+1</channel>
+  <channel site="sky.com" site_id="GB#5338" lang="en" xmltv_id="great-tv-plus-1">Great! TV+1</channel>
+  <channel site="sky.com" site_id="GB#1065" lang="en" xmltv_id="blaze">Blaze</channel>
+  <channel site="sky.com" site_id="GB#3352" lang="en" xmltv_id="true-crime">True Crime</channel>
+  <channel site="sky.com" site_id="GB#3617" lang="en" xmltv_id="true-crime-xtra">True Crime Xtra</channel>
+  <channel site="sky.com" site_id="GB#3605" lang="en" xmltv_id="legend-xtra">Legend Xtra</channel>
+  <channel site="sky.com" site_id="GB#3621" lang="en" xmltv_id="quest-plus-1">Quest+1</channel>
+  <channel site="sky.com" site_id="GB#2320" lang="en" xmltv_id="u-dave-ja-vu">U&amp;Dave Ja Vu</channel>
+  <channel site="sky.com" site_id="GB#1030" lang="en" xmltv_id="rewind-tv">Rewind TV</channel>
+  <channel site="sky.com" site_id="GB#5252" lang="en" xmltv_id="talking-pictures">Talking Pictures TV</channel>
+  <channel site="sky.com" site_id="GB#1872" lang="en" xmltv_id="together-tv">Together TV</channel>
+  <channel site="sky.com" site_id="GB#5500" lang="en" xmltv_id="pbs-america">PBS America</channel>
+  <channel site="sky.com" site_id="GB#5451" lang="en" xmltv_id="tlc-plus-1">TLC+1</channel>
+  <channel site="sky.com" site_id="GB#1196" lang="en" xmltv_id="gb-news">GB News</channel>
 
   <channel site="sky.com" site_id="GB#4061" lang="en" xmltv_id="sky-one">Sky One HD</channel>
   <channel site="sky.com" site_id="GB#4053" lang="en" xmltv_id="sky-atlantic">Sky Atlantic HD</channel>

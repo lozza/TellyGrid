@@ -33,6 +33,7 @@ import io.github.lozza.tellygrid.data.halfHourOf
 import io.github.lozza.tellygrid.data.PlaybackTarget
 import io.github.lozza.tellygrid.data.ProviderApp
 import io.github.lozza.tellygrid.data.ProviderId
+import io.github.lozza.tellygrid.data.ProviderRegistry
 import io.github.lozza.tellygrid.data.Programme
 import io.github.lozza.tellygrid.data.forGuideSettings
 import io.github.lozza.tellygrid.data.isListed
@@ -47,6 +48,7 @@ import io.github.lozza.tellygrid.playback.ButtonDestination
 import io.github.lozza.tellygrid.playback.InstalledTvApp
 import io.github.lozza.tellygrid.playback.LaunchResult
 import io.github.lozza.tellygrid.playback.NativeTvChannel
+import io.github.lozza.tellygrid.playback.Tuner
 import io.github.lozza.tellygrid.playback.TvApps
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -58,6 +60,19 @@ private fun InstalledTvApp.isFreeviewWrapper(): Boolean {
     val searchable = "$label $packageName".lowercase()
     return searchable.contains("freeview") || packageName == "uk.co.freeview.uktv"
 }
+
+/** The app that opens each service on this TV, for the ones it has. */
+internal fun linkedProviderApps(apps: TvApps, selections: Map<ProviderId, String>): Map<ProviderId, InstalledTvApp> =
+    ProviderRegistry.all.mapNotNull { provider ->
+        val selectedApp = selections[provider.id]?.let { packageName -> apps.installed.firstOrNull { it.packageName == packageName } }
+        // A stale selection can point NOW at the Freeview Play wrapper.
+        // Keep provider identity and artwork aligned with the actual app.
+        val app = selectedApp
+            ?.takeUnless { provider.id == ProviderId.NOW && it.isFreeviewWrapper() }
+            ?: apps.suggested[provider.id].orEmpty()
+                .firstOrNull { provider.id != ProviderId.NOW || !it.isFreeviewWrapper() }
+        app?.let { provider.id to it }
+    }.toMap()
 
 @Composable
 fun UnifiedGuideApp(
@@ -85,6 +100,10 @@ fun UnifiedGuideApp(
     hiddenWatchNextPackages: Set<String>,
     onToggleWatchNextApp: (String) -> Unit,
     onResolveNativeChannel: (Int) -> NativeTvChannel?,
+    tuner: Tuner,
+    onAppUsed: (packageName: String, used: Boolean) -> Unit,
+    /** "What you watch on", opened from Settings. */
+    watchingSetup: @Composable (onBack: () -> Unit) -> Unit,
     onNativeChannelFallback: (NativeTvChannel) -> LaunchResult,
     providers: List<ProviderApp>,
     apps: TvApps,
@@ -148,13 +167,19 @@ fun UnifiedGuideApp(
     // closing whatever screen is on top, like a normal TV launcher.
     // Bumped to start Settings afresh (its own sub-pages closed) when a remote button opens it.
     var settingsSession by remember { mutableStateOf(0) }
+    var startWithWatching by remember { mutableStateOf(false) }
     fun open(next: TopPage) {
+        startWithWatching = false
         if (next == TopPage.SETTINGS) settingsSession++
         if (page != TopPage.SEARCH && page != TopPage.SETTINGS) cameFrom = page
         details = null
         showingFilter = false
         status = null
         page = next
+    }
+    fun openWatchingSetup() {
+        open(TopPage.SETTINGS)
+        startWithWatching = true
     }
     fun closeEverything() {
         nativeChannel = null
@@ -192,26 +217,18 @@ fun UnifiedGuideApp(
         onClearGuideFilters()
     }
     val channels = remember(allChannels, guideSettings.region) { guideSettings.region.applyTo(allChannels) }
-    val linkedProviderApps = remember(installedApps, suggestedApps, selections, providers) {
-        providers.mapNotNull { provider ->
-            val selected = selections[provider.id]
-            val selectedApp = selected?.let { packageName ->
-                installedApps.firstOrNull { it.packageName == packageName }
-            }
-            // A stale selection can point NOW at the Freeview Play wrapper.
-            // Keep provider identity and artwork aligned with the actual app.
-            val app = selectedApp
-                ?.takeUnless { provider.id == ProviderId.NOW && it.isFreeviewWrapper() }
-                ?: suggestedApps[provider.id].orEmpty()
-                    .firstOrNull { provider.id != ProviderId.NOW || !it.isFreeviewWrapper() }
-            app?.let { provider.id to it }
-        }.toMap()
-    }
+    val linkedProviderApps = remember(apps, selections) { linkedProviderApps(apps, selections) }
+    // What was unticked under "What you watch on" is treated as if it wasn't there, except on Apps.
+    val unused = guideSettings.unusedPackages
+    val usedProviderApps = remember(linkedProviderApps, unused) { linkedProviderApps.filterValues { it.packageName !in unused } }
+    val usedApps = remember(installedApps, unused) { installedApps.filter { it.packageName !in unused } }
+    val tunedNumbers = if (guideSettings.usesAerial) tuner.numbers else emptySet()
+    fun resolveNativeChannel(number: Int): NativeTvChannel? = if (guideSettings.usesAerial) onResolveNativeChannel(number) else null
     // Choosing a channel only to be told the app isn't installed is no use to anyone, so those are
     // left out unless asked for. Nothing is left out until the TV has said what is installed.
-    val watchable = remember(channels, linkedProviderApps, apps.loaded, guideSettings.showAllChannels) {
-        if (guideSettings.showAllChannels || !apps.loaded) channels
-        else channels.filter { it.canWatch(linkedProviderApps.keys) }
+    val watchable = remember(channels, usedProviderApps, tunedNumbers, apps.loaded, tuner.checked, guideSettings.showAllChannels) {
+        if (guideSettings.showAllChannels || !apps.loaded || !tuner.checked) channels
+        else channels.filter { it.canWatch(usedProviderApps.keys, tunedNumbers) }
     }
     // TiviMate's published channels join the Guide (not Home's live shelves).
     val guideChannels = remember(channels, publishedRecommendations, installedApps) {
@@ -266,20 +283,25 @@ fun UnifiedGuideApp(
                         suggestedApps[target.provider.id].orEmpty()
                             .any { it.packageName == freeviewWrapperPackage }
                     }
-                val prefersRetailBroadcasterApp = freeviewWrapperPackage != null && !usesFreeviewWrapper
+                val prefersRetailBroadcasterApp = freeviewWrapperPackage != null && !usesFreeviewWrapper &&
+                    (target.provider.id in usedProviderApps || target.provider.id !in linkedProviderApps)
 
                 if (prefersRetailBroadcasterApp && programme.contentUri == null) {
                     report(launchProviderTarget(programmeTarget))
                     return
                 }
                 val resolved = if (programme.contentUri == null) {
-                    target.terrestrialLcn?.let(onResolveNativeChannel)
+                    target.terrestrialLcn?.let(::resolveNativeChannel)
                 } else {
                     null
                 }
                 if (resolved != null) {
                     nativeChannel = resolved
                     nativeGuideChannelId = channel.id
+                    return
+                }
+                if (target.provider.id == ProviderId.FREEVIEW) {
+                    showProblem("Your TV couldn't find ${channel.name}. Retuning it might help.")
                     return
                 }
                 report(launchProviderTarget(programmeTarget))
@@ -294,27 +316,19 @@ fun UnifiedGuideApp(
         val current = channels.firstOrNull { it.id == nativeGuideChannelId } ?: return
         val shown = channels.filter { it.id == current.id || it.id !in guideSettings.hiddenChannelIds }
         for (next in tunerChannelsFrom(shown, current, step)) {
-            val resolved = next.freeviewNumber?.let(onResolveNativeChannel) ?: continue
+            val resolved = next.freeviewNumber?.let(::resolveNativeChannel) ?: continue
             nativeChannel = resolved
             nativeGuideChannelId = next.id
             return
         }
     }
 
-    // Which channels the TV really has. Asking about them all takes a moment, so it's done off to
-    // the side each time live TV starts.
-    val watchingLive = nativeChannel != null
-    val freeviewNumbers = remember(channels) { channels.mapNotNull { it.freeviewNumber }.toSet() }
-    val tunedNumbers by produceState(emptySet<Int>(), watchingLive, freeviewNumbers) {
-        if (!watchingLive) return@produceState
-        value = withContext(Dispatchers.IO) { freeviewNumbers.filterTo(mutableSetOf()) { onResolveNativeChannel(it) != null } }
-    }
     val tunerChannels = remember(channels, tunedNumbers, guideSettings.hiddenChannelIds) {
         channels.filter { it.id !in guideSettings.hiddenChannelIds && it.freeviewNumber in tunedNumbers }.sortedBy { it.freeviewNumber }
     }
 
     fun watchNativeChannel(channel: GuideChannel) {
-        val resolved = channel.freeviewNumber?.let(onResolveNativeChannel)
+        val resolved = channel.freeviewNumber?.let(::resolveNativeChannel)
             ?: return showProblem("${channel.name} wouldn't open")
         nativeChannel = resolved
         nativeGuideChannelId = channel.id
@@ -453,8 +467,10 @@ fun UnifiedGuideApp(
                     featuredChannel = featured?.first,
                     featuredProgramme = featured?.second,
                     guideChannels = watchable,
-                    linkedProviderApps = linkedProviderApps,
-                    installedApps = installedApps,
+                    nothingToWatch = channels.isNotEmpty() && watchable.isEmpty() && usedApps.none(::isHomeStreamingApp),
+                    onSetUpWatching = ::openWatchingSetup,
+                    linkedProviderApps = usedProviderApps,
+                    installedApps = usedApps,
                     publishedRecommendations = publishedRecommendations,
                     tvListingsAllowed = tvListingsAllowed,
                     onRequestTvListingsPermission = onRequestTvListingsPermission,
@@ -463,7 +479,7 @@ fun UnifiedGuideApp(
                     onWatchProgramme = { channel, programme -> launchFromHome(channel, programme) },
                     onLaunchApp = { app -> report(onLaunchInstalledApp(app)) },
                     onOpenPublishedProgramme = { programme -> report(onLaunchPublishedProgramme(programme)) },
-                    bbcIplayerEpisodes = bbcIplayerEpisodes,
+                    bbcIplayerEpisodes = if (usedApps.any { it.packageName in ProviderRegistry.bbc.packageCandidates }) bbcIplayerEpisodes else emptyList(),
                     onOpenBbcIplayerEpisode = { episode -> report(onLaunchBbcIplayerEpisode(episode)) },
                     launcherAppOrder = launcherAppOrder,
                     hiddenWatchNextPackages = hiddenWatchNextPackages,
@@ -473,8 +489,13 @@ fun UnifiedGuideApp(
             } }
             TopPage.APPS -> LauncherAppsScreen(
                 installedApps = installedApps,
+                unusedPackages = unused,
                 appOrder = launcherAppOrder,
-                onAppOrderChanged = onLauncherAppOrderChanged,
+                onAppOrderChanged = { order ->
+                    // Putting an app on Home means it's in use after all.
+                    order.filter { it in unused && it !in launcherAppOrder }.forEach { onAppUsed(it, true) }
+                    onLauncherAppOrderChanged(order)
+                },
                 watchNextPublishers = publishedRecommendations.watchNext.map { it.packageName }.toSet(),
                 hiddenWatchNextPackages = hiddenWatchNextPackages,
                 onToggleWatchNextApp = onToggleWatchNextApp,
@@ -529,6 +550,8 @@ fun UnifiedGuideApp(
                 onResetOrder = onResetChannelOrder,
                 onRestoreHiddenChannels = onRestoreHiddenChannels,
                 onRegionChanged = onRegionChanged,
+                startWithWatching = startWithWatching,
+                watchingSetup = watchingSetup,
                 homeOverrideEnabled = homeOverrideEnabled,
                 onEnableHomeOverride = onEnableHomeOverride,
                 onOpenHomeSettings = onOpenHomeSettings,
@@ -540,6 +563,7 @@ fun UnifiedGuideApp(
                 GuideScreen(
                     channels = visibleChannels,
                     loading = channels.isEmpty(),
+                    nothingToWatch = watchableGuideChannels.isEmpty(),
                     status = guideStatus,
                     settings = visibleSettings,
                     onOpenPage = ::open,
@@ -549,7 +573,7 @@ fun UnifiedGuideApp(
                     refreshing = guideRefreshing,
                     onRefresh = onRefreshGuide,
                     onOpenFilter = { showingFilter = true },
-                    onClearFilters = { clearFilters() },
+                    onClearFilters = { if (watchableGuideChannels.isEmpty()) openWatchingSetup() else clearFilters() },
                     // A look at Sport or Movies shouldn't move the guide's own remembered place.
                     position = remember(browseFilter) { if (browseFilter == null) guidePosition else GuidePosition() },
                     onMoved = { channelId, programmeId, windowStart ->
