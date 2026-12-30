@@ -38,6 +38,8 @@ import io.github.lozza.tellygrid.data.GuideDensity
 import io.github.lozza.tellygrid.data.GuideSettings
 import io.github.lozza.tellygrid.data.PlaybackTarget
 
+private const val ROW_SIZE = "Row size"
+
 @Composable
 fun GuidePreferencesScreen(
     channels: List<GuideChannel>,
@@ -55,6 +57,7 @@ fun GuidePreferencesScreen(
         val orderIndex = settings.channelOrder.withIndex().associate { it.value to it.index }
         channels.sortedWith(compareBy<GuideChannel> { orderIndex[it.id] ?: Int.MAX_VALUE }.thenBy { it.number })
     }
+    val rowFocus = remember { RowFocus(ROW_SIZE) }
     var movingChannelId by remember { mutableStateOf<String?>(null) }
 
     fun moveChannel(delta: Int) {
@@ -71,13 +74,14 @@ fun GuidePreferencesScreen(
     Column(
         Modifier.fillMaxSize().background(ScreenBackground).then(ScreenPadding),
     ) {
-        ScreenTitle("GUIDE PREFERENCES", "These choices stay on this TV. They never change your broadcaster apps or subscriptions.")
+        ScreenTitle("GUIDE PREFERENCES", "Change how the Guide looks and which channels come first.")
         Spacer(Modifier.height(22.dp))
         LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 28.dp)) {
             item {
                 PreferenceRow(
-                    title = "Guide density",
-                    detail = if (settings.density == GuideDensity.COMFORTABLE) "Comfortable — easier to read" else "Compact — more channels on screen",
+                    title = ROW_SIZE,
+                    rowFocus = rowFocus,
+                    detail = if (settings.density == GuideDensity.COMFORTABLE) "Normal" else "Small, to fit more channels on screen",
                     action = "CHANGE",
                     onClick = {
                         onDensityChanged(
@@ -88,22 +92,22 @@ fun GuidePreferencesScreen(
             }
             item {
                 PreferenceRow(
-                    title = "Restore all hidden channels",
-                    detail = if (hiddenChannels.isEmpty()) "No channels are hidden" else "Restore ${hiddenChannels.size} hidden channel${if (hiddenChannels.size == 1) "" else "s"}",
+                    title = "Bring back hidden channels",
+                    detail = if (hiddenChannels.isEmpty()) "You haven't hidden any" else "${hiddenChannels.size} hidden",
                     action = "RESTORE",
                     onClick = onRestoreHiddenChannels,
                 )
             }
             item {
                 PreferenceRow(
-                    title = "Reset custom channel order",
-                    detail = if (settings.channelOrder.isEmpty()) "Using logical channel numbers" else "Return channels to their default order",
+                    title = "Reset channel order",
+                    detail = if (settings.channelOrder.isEmpty()) "Channels are in number order" else "Put channels back in number order",
                     action = "RESET",
                     onClick = { movingChannelId = null; onResetOrder() },
                 )
             }
             item {
-                SettingsSection("Channel order: select a channel, then press Up or Down to move it")
+                SettingsSection("To move a channel, select it and press Up or Down")
             }
             items(orderedChannels, key = { it.id }) { channel ->
                 val hidden = channel.id in settings.hiddenChannelIds
@@ -126,7 +130,7 @@ fun GuidePreferencesScreen(
             }
             if (hiddenChannels.isNotEmpty()) {
                 item {
-                    Text("Hidden channels remain stored and ordered; restore them above.", color = ScreenMuted, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp, bottom = 2.dp))
+                    Text("Hidden channels keep their place in the list.", color = ScreenMuted, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp, bottom = 2.dp))
                 }
             }
         }
@@ -139,5 +143,6 @@ private fun PreferenceRow(
     detail: String,
     action: String,
     onClick: () -> Unit,
+    rowFocus: RowFocus? = null,
     onPreviewKeyEvent: ((androidx.compose.ui.input.key.KeyEvent) -> Boolean)? = null,
-) = SettingsRow(title, detail, action, onClick, onPreviewKeyEvent = onPreviewKeyEvent)
+) = SettingsRow(title, detail, action, onClick, rowFocus = rowFocus, onPreviewKeyEvent = onPreviewKeyEvent)

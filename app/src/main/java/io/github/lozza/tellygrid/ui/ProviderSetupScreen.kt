@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -67,6 +68,9 @@ fun ProviderSetupScreen(
 ) {
     var editing by remember { mutableStateOf<ProviderApp?>(null) }
     var showingGuidePreferences by remember { mutableStateOf(false) }
+    // Kept while a sub-page is open, so Back returns to the row that opened it.
+    val listState = rememberLazyListState()
+    val rowFocus = remember { RowFocus("Android TV settings") }
     var androidSettingsError by remember { mutableStateOf(false) }
     BackHandler {
         if (editing != null) editing = null else onBack()
@@ -107,8 +111,8 @@ fun ProviderSetupScreen(
             letterSpacing = 1.sp,
         )
         Text(
-            if (editing == null) "Match each service to the app supplied with this TV. Press Back when finished."
-            else "Automatic is recommended. Choose a specific app if your Freeview Play version is not detected.",
+            if (editing == null) "Set up your remote, the Guide and which app opens each service."
+            else "Automatic is usually right. If it opens the wrong app, pick the one you want.",
             color = Color(0xFFCDBFDB),
             fontSize = 13.sp,
         )
@@ -116,7 +120,7 @@ fun ProviderSetupScreen(
 
         if (androidSettingsError) {
             Text(
-                "Android TV settings could not be opened on this device.",
+                "Your TV wouldn't open its settings from here. Try the Settings button on your remote.",
                 color = Color(0xFFFFB4B4),
                 fontSize = 14.sp,
             )
@@ -124,20 +128,20 @@ fun ProviderSetupScreen(
         }
 
         if (editing == null) {
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 28.dp)) {
+            LazyColumn(state = listState, verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 28.dp)) {
                 item {
                     SetupRow(
                         title = "Android TV settings",
-                        detail = "Open the TV's system settings",
+                        detail = "Wi-Fi, picture, sound and everything else on your TV",
                         onClick = { androidSettingsError = !onOpenAndroidSettings() },
-                        requestInitialFocus = true,
+                        rowFocus = rowFocus,
                     )
                 }
                 item {
                     SetupRow(
-                        title = "Home override",
-                        detail = if (homeOverrideEnabled) "On. The remote's Home button opens TellyGrid"
-                        else "Off. Make the remote's Home button open TellyGrid",
+                        title = "Home button",
+                        detail = if (homeOverrideEnabled) "Opens TellyGrid"
+                        else "Opens your TV's own home screen. Select to change it",
                         onClick = onEnableHomeOverride,
                     )
                 }
@@ -145,20 +149,22 @@ fun ProviderSetupScreen(
                     SetupRow(
                         title = "App updates",
                         detail = appUpdateRowDetail(),
-                        onClick = { showingAppUpdates = true },
+                        onClick = { rowFocus.returnTo("App updates"); showingAppUpdates = true },
+                        rowFocus = rowFocus,
                     )
                 }
                 item {
                     SetupRow(
                         title = "Remote buttons",
                         detail = remoteButtonsRowDetail(),
-                        onClick = { showingRemoteButtons = true },
+                        onClick = { rowFocus.returnTo("Remote buttons"); showingRemoteButtons = true },
+                        rowFocus = rowFocus,
                     )
                 }
                 item {
                     SettingsRow(
                         title = "Freeview region",
-                        detail = "${guideSettings.region.label}. Sets the channel numbers; BBC One and ITV1 listings are for London",
+                        detail = "${guideSettings.region.label}. Changes the channel numbers, but BBC One and ITV1 still show London listings",
                         action = "CHANGE",
                         onClick = { onRegionChanged(guideSettings.region.next) },
                     )
@@ -166,9 +172,9 @@ fun ProviderSetupScreen(
                 item {
                     SetupRow(
                         title = "Guide preferences",
-                        detail = "Density, hidden channels and reset controls",
-                        onClick = { showingGuidePreferences = true },
-                        requestInitialFocus = false,
+                        detail = "Channel order, hidden channels and row size",
+                        onClick = { rowFocus.returnTo("Guide preferences"); showingGuidePreferences = true },
+                        rowFocus = rowFocus,
                     )
                 }
                 itemsIndexed(providers, key = { _, provider -> provider.id }) { _, provider ->
@@ -179,9 +185,9 @@ fun ProviderSetupScreen(
                         title = provider.displayName,
                         detail = selectedLabel?.let { "$it (chosen)" }
                             ?: automatic?.let { "$it (automatic)" }
-                            ?: "Not detected — choose the preinstalled app",
-                        onClick = { editing = provider },
-                        requestInitialFocus = false,
+                            ?: "No app found. Select to pick one",
+                        onClick = { rowFocus.returnTo(provider.displayName); editing = provider },
+                        rowFocus = rowFocus,
                     )
                 }
             }
@@ -191,8 +197,8 @@ fun ProviderSetupScreen(
                 item {
                     val disabled = provider.id in guideSettings.disabledProviderIds
                     SetupRow(
-                        title = if (disabled) "Enable ${provider.displayName} in guide" else "Disable ${provider.displayName} in guide",
-                        detail = if (disabled) "Hidden rows are kept and can be restored later" else "Hide this provider's rows without deleting app choices",
+                        title = if (disabled) "Show ${provider.displayName} in the Guide" else "Hide ${provider.displayName} from the Guide",
+                        detail = if (disabled) "Its channels are hidden at the moment" else "You can bring its channels back here any time",
                         onClick = {
                             onProviderEnabledChanged(provider.id)
                             editing = null
@@ -202,8 +208,8 @@ fun ProviderSetupScreen(
                 }
                 item {
                     SetupRow(
-                        title = "Automatic (recommended)",
-                        detail = suggestedApps[provider.id]?.joinToString { it.label } ?: "No automatic match found",
+                        title = "Automatic",
+                        detail = suggestedApps[provider.id]?.joinToString { it.label } ?: "No app found",
                         onClick = {
                             onSelect(provider.id, null)
                             editing = null
@@ -232,4 +238,5 @@ private fun SetupRow(
     detail: String,
     onClick: () -> Unit,
     requestInitialFocus: Boolean = false,
-) = SettingsRow(title, detail, "SELECT", onClick, requestInitialFocus = requestInitialFocus)
+    rowFocus: RowFocus? = null,
+) = SettingsRow(title, detail, "SELECT", onClick, requestInitialFocus = requestInitialFocus, rowFocus = rowFocus)

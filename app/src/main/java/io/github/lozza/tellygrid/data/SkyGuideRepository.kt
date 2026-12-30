@@ -42,7 +42,7 @@ class SkyGuideRepository(private val context: Context) {
                 ?.let { channels ->
                     GuideLoadResult(
                         mergeGuideSchedules(channels, bundled),
-                        "Saved Sky listings",
+                        "TV guide up to date",
                         refreshed = true,
                     )
                 }
@@ -56,7 +56,7 @@ class SkyGuideRepository(private val context: Context) {
                     cacheFile.writeBytes(bytes)
                     GuideLoadResult(
                         mergeGuideSchedules(channels, bundled),
-                        "Live Sky listings",
+                        "TV guide up to date",
                         refreshed = true,
                     )
                 } else {
@@ -70,7 +70,7 @@ class SkyGuideRepository(private val context: Context) {
                 if (hasUsableSkyListings(channels)) {
                     GuideLoadResult(
                         mergeGuideSchedules(channels, bundled),
-                        "Saved Sky listings — refresh unavailable",
+                        "Couldn't update the TV guide, so some listings may be out of date",
                         refreshed = false,
                     )
                 } else {
@@ -82,7 +82,7 @@ class SkyGuideRepository(private val context: Context) {
         } ?: if (hasUsableSkyListings(bundled)) {
             GuideLoadResult(
                 bundled,
-                "Sky listings bundled with this build",
+                "Couldn't update the TV guide. Check the TV's internet connection.",
                 refreshed = false,
             )
         } else {
@@ -91,14 +91,7 @@ class SkyGuideRepository(private val context: Context) {
         }
 
         val pluto = plutoGuide.enrich(base.channels)
-        return base.copy(
-            channels = pluto.channels,
-            status = if (pluto.refreshedChannelCount > 0) {
-                "${base.status} · Pluto TV listings updated"
-            } else {
-                base.status
-            },
-        )
+        return base.copy(channels = pluto.channels)
     }
 
     private fun download(feedUrl: String): ByteArray {

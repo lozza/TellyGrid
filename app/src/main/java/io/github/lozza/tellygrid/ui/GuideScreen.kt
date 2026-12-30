@@ -8,6 +8,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -137,7 +138,7 @@ fun GuideScreen(
     val windowStart = Instant.ofEpochMilli(windowStartEpochMillis)
     val windowEnd = remember(windowStart) { windowStart.plus(Duration.ofMinutes(windowMinutes)) }
     val today = now.atZone(zone).toLocalDate()
-    val availableDates = remember(today) { guideStripDates(today) }
+    val availableDates = remember(today, channels) { guideStripDates(today, channels, zone) }
     val firstChannel = channels.firstOrNull { it.id == settings.selectedChannelId } ?: channels.firstOrNull()
     val firstProgramme = firstChannel?.programmes?.firstOrNull {
         it.id == settings.selectedProgrammeId && it.endsAt > windowStart && it.startsAt < windowEnd
@@ -376,7 +377,7 @@ private fun GuideDateStrip(
         // is shown; otherwise Compose picks the nearest chip.
         modifier = Modifier.focusProperties {
             enter = { if (hasSelectedChip) selectedFocus else FocusRequester.Default }
-        },
+        }.focusGroup(),
         horizontalArrangement = Arrangement.spacedBy(7.dp),
     ) {
         dates.forEach { date -> key(date.toEpochDay()) {
@@ -798,7 +799,7 @@ private fun ChannelIdentity(
             .width(stationWidth)
             .fillMaxHeight()
             .clip(RoundedCornerShape(2.dp))
-            .background(if (focused) FocusRed.copy(alpha = 0.8f) else InkQuiet)
+            .background(if (focused) FocusRed else InkQuiet)
             .border( if (focused) 2.dp else 0.dp, if (focused) FocusRed else Color.Transparent, RoundedCornerShape(2.dp))
             .onFocusChanged {
                 focused = it.isFocused
@@ -833,6 +834,7 @@ private fun ChannelIdentity(
             modifier = Modifier
                 .width(62.dp)
                 .fillMaxHeight()
+                .then(if (focused) Modifier.clip(RoundedCornerShape(3.dp)).background(Ink) else Modifier)
                 .padding(horizontal = 5.dp, vertical = 3.dp),
             contentAlignment = Alignment.Center,
         ) {
@@ -868,7 +870,7 @@ private fun ChannelIdentity(
             )
             Text(
                 text = if (focused) "PLAYS HERE" else channel.providerLabel.uppercase(),
-                color = if (focused) Signal else Muted,
+                color = if (focused) Paper else Muted,
                 fontSize = 8.sp,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
@@ -899,7 +901,7 @@ private fun ProgrammeTile(
         modifier = modifier
             .padding(end = 2.dp)
             .clip(RoundedCornerShape(2.dp))
-            .background(if (focused) FocusRed.copy(alpha = 0.86f) else InkRaised)
+            .background(if (focused) FocusRed else InkRaised)
             .border( if (focused) 2.dp else 0.dp, if (focused) FocusRed else Color.Transparent, RoundedCornerShape(2.dp))
             .onFocusChanged {
                 focused = it.isFocused
@@ -959,8 +961,8 @@ private fun ProgrammeTile(
             if (!narrow) Text(
                 text = if (!programme.hasTimes) "" else if (isLive) "● LIVE  ${timeFormatter.format(programme.endsAt)}" else timeFormatter.format(programme.startsAt),
                 color = when {
+                    focused -> Paper
                     isLive -> Live
-                    focused -> Signal
                     else -> Muted
                 },
                 fontSize = 9.sp,

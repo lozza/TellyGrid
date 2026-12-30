@@ -122,7 +122,7 @@ private const val LISTINGS_UNAVAILABLE_SUFFIX = "-listings-unavailable"
 fun listingsUnavailable(id: String, providerLabel: String, now: Instant) = Programme(
     id = "$id$LISTINGS_UNAVAILABLE_SUFFIX",
     title = "Listings unavailable",
-    synopsis = "This channel is available through $providerLabel.",
+    synopsis = "Watch it on $providerLabel.",
     startsAt = now,
     endsAt = now.plusSeconds(24 * 60 * 60),
 )

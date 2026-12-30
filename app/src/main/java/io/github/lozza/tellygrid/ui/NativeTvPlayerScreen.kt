@@ -33,6 +33,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import io.github.lozza.tellygrid.data.GuideChannel
 import io.github.lozza.tellygrid.data.isListed
 import io.github.lozza.tellygrid.data.isOnAt
@@ -99,6 +102,28 @@ fun NativeTvPlayerScreen(
                 noSignal = true
             }
             val tvViewHolder = remember { arrayOfNulls<TvView>(1) }
+            // The screen stays composed when another app opens or the TV goes to standby, so let go
+            // of the tuner then, or its sound carries on underneath.
+            val lifecycle = LocalLifecycleOwner.current.lifecycle
+            DisposableEffect(lifecycle) {
+                var stopped = false
+                val observer = LifecycleEventObserver { _, event ->
+                    when (event) {
+                        Lifecycle.Event.ON_STOP -> {
+                            stopped = true
+                            tvViewHolder[0]?.reset()
+                        }
+                        Lifecycle.Event.ON_START -> if (stopped) {
+                            stopped = false
+                            unavailableReason = null
+                            tvViewHolder[0]?.tune(channel.inputId, channel.channelUri)
+                        }
+                        else -> Unit
+                    }
+                }
+                lifecycle.addObserver(observer)
+                onDispose { lifecycle.removeObserver(observer) }
+            }
             DisposableEffect(Unit) {
                 onDispose {
                     tvViewHolder[0]?.reset()
@@ -109,6 +134,8 @@ fun NativeTvPlayerScreen(
                 factory = { context ->
                     TvView(context).apply {
                         tvViewHolder[0] = this
+                        // Nobody touches the remote during a film, so hold off the screensaver.
+                        keepScreenOn = true
                         setCallback(
                             object : TvView.TvInputCallback() {
                                 override fun onConnectionFailed(inputId: String) = tuneFailed()

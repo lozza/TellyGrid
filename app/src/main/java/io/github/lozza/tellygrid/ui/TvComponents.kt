@@ -12,8 +12,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.ripple.RippleAlpha
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.LocalRippleConfiguration
+import androidx.compose.material3.RippleConfiguration
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -64,6 +69,29 @@ fun SettingsSection(title: String) {
         modifier = Modifier.padding(top = 10.dp, bottom = 2.dp))
 }
 
+/**
+ * Material shades whatever is highlighted, which made the selected item the dullest on the page.
+ * TellyGrid draws its own highlight, so only a press gets a flash.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ClearHighlights(content: @Composable () -> Unit) = CompositionLocalProvider(
+    LocalRippleConfiguration provides RippleConfiguration(
+        color = Color.White,
+        rippleAlpha = RippleAlpha(draggedAlpha = 0f, focusedAlpha = 0f, hoveredAlpha = 0f, pressedAlpha = 0.2f),
+    ),
+    content = content,
+)
+
+/**
+ * The row a page highlights when it appears: the first one, or the one that was opened when
+ * coming back from it. Used up once, so scrolling a long list doesn't pull the highlight back.
+ */
+class RowFocus(private var pending: String?) {
+    fun returnTo(row: String) { pending = row }
+    fun take(row: String): Boolean = (pending == row).also { if (it) pending = null }
+}
+
 /** One list row: title, optional detail, action label on the right, all vertically centred. */
 @Composable
 fun SettingsRow(
@@ -73,11 +101,14 @@ fun SettingsRow(
     onClick: () -> Unit,
     selected: Boolean = false,
     requestInitialFocus: Boolean = false,
+    rowFocus: RowFocus? = null,
     onPreviewKeyEvent: ((KeyEvent) -> Boolean)? = null,
 ) {
     var focused by remember { mutableStateOf(false) }
     val focusRequester = remember { FocusRequester() }
-    if (requestInitialFocus) LaunchedEffect(Unit) { runCatching { focusRequester.requestFocus() } }
+    LaunchedEffect(Unit) {
+        if (requestInitialFocus || rowFocus?.take(title) == true) runCatching { focusRequester.requestFocus() }
+    }
     val background by animateColorAsState(
         when { focused -> RowFocused; selected -> RowSelected; else -> RowIdle },
         label = "row background",
@@ -88,7 +119,7 @@ fun SettingsRow(
             .clip(RowShape)
             .background(background)
             .then(if (focused) Modifier.border(2.dp, FocusRing, RowShape) else Modifier)
-            .then(if (requestInitialFocus) Modifier.focusRequester(focusRequester) else Modifier)
+            .focusRequester(focusRequester)
             .then(onPreviewKeyEvent?.let { Modifier.onPreviewKeyEvent(it) } ?: Modifier)
             .onFocusChanged { focused = it.isFocused }
             .clickable(onClick = onClick)

@@ -143,7 +143,7 @@ class MainActivity : ComponentActivity() {
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (_: Exception) {
-                    guideStatus = "TV guide refresh failed"
+                    guideStatus = "Couldn't update the TV guide"
                     false
                 } finally {
                     guideRefreshing = false
@@ -207,9 +207,9 @@ class MainActivity : ComponentActivity() {
             }
 
             if (!homeOverrideEnabled.value && !homeOverrideSkipped.value) {
-                // Setup: without the Home override the remote's Home button opens the stock
+                // Setup: without the Home button service the remote's Home button opens the stock
                 // launcher. Shown on first install and whenever the TV turns it off again, unless
-                // the user chose "Skip for now" (Settings > Home override brings it back).
+                // the user chose "Skip for now" (Settings > Home button brings it back).
                 HomeOverrideSetupScreen(
                     onOpenAccessibilitySettings = ::openHomeOverrideSettings,
                     onOpenAppInfo = ::openAppInfo,

@@ -31,8 +31,8 @@ fun appUpdateRowDetail(): String = when (val state = AppUpdater.state) {
     is AppUpdateState.Checking -> "Checking GitHub…"
     is AppUpdateState.UpToDate -> "Up to date (${AppUpdater.installedVersion})"
     is AppUpdateState.Downloading -> "Downloading ${state.release.version}…"
-    else -> AppUpdater.availableUpdate?.let { "Update available: ${it.version} — you have ${AppUpdater.installedVersion}" }
-        ?: "Version ${AppUpdater.installedVersion} — check for a newer release"
+    else -> AppUpdater.availableUpdate?.let { "${it.version} is out. You have ${AppUpdater.installedVersion}" }
+        ?: "You have ${AppUpdater.installedVersion}. Select to check for a newer one"
 }
 
 @Composable
@@ -54,7 +54,7 @@ fun AppUpdateScreen(onBack: () -> Unit) {
     }
 
     Column(Modifier.fillMaxSize().background(ScreenBackground).then(ScreenPadding)) {
-        ScreenTitle("APP UPDATES", "TellyGrid ${AppUpdater.installedVersion} is installed. Updates come from TellyGrid's GitHub releases.")
+        ScreenTitle("APP UPDATES", "You have ${AppUpdater.installedVersion}. New versions come from TellyGrid's GitHub page.")
         Spacer(Modifier.height(16.dp))
 
         Text(statusLine(state), color = ScreenPaper, fontSize = 16.sp)
@@ -92,7 +92,7 @@ fun AppUpdateScreen(onBack: () -> Unit) {
             item {
                 SettingsRow(
                     title = "Check for updates",
-                    detail = "Look for a newer TellyGrid release now",
+                    detail = "See if there's a newer version",
                     action = "CHECK",
                     onClick = { scope.launch { AppUpdater.check(context) } },
                     requestInitialFocus = release == null,

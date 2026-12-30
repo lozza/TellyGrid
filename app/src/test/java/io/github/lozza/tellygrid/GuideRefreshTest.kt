@@ -10,6 +10,7 @@ import org.junit.Test
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
 
 class GuideRefreshTest {
     private val minute = 60_000L
@@ -18,7 +19,7 @@ class GuideRefreshTest {
     @Test
     fun `date strip starts on today however old the listings are`() {
         val today = LocalDate.parse("2026-12-28")
-        assertEquals(listOf(today, today.plusDays(1), today.plusDays(2)), guideStripDates(today))
+        assertEquals(listOf(today, today.plusDays(1)), guideStripDates(today, emptyList(), ZoneId.of("Europe/London")))
     }
 
     @Test

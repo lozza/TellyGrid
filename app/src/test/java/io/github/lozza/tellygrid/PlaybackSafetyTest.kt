@@ -168,15 +168,15 @@ class PlaybackSafetyTest {
     }
 
     @Test
-    fun `guide date starts at local midnight across UK daylight saving changes`() {
+    fun `a guide day opens at seven in the evening across UK daylight saving changes`() {
         val zone = java.time.ZoneId.of("Europe/London")
 
         assertEquals(
-            Instant.parse("2026-03-29T00:00:00Z"),
+            Instant.parse("2026-03-29T18:00:00Z"),
             timelineStartForGuideDate(java.time.LocalDate.parse("2026-03-29"), zone),
         )
         assertEquals(
-            Instant.parse("2026-10-24T23:00:00Z"),
+            Instant.parse("2026-10-25T19:00:00Z"),
             timelineStartForGuideDate(java.time.LocalDate.parse("2026-10-25"), zone),
         )
     }
@@ -197,19 +197,25 @@ class PlaybackSafetyTest {
     }
 
     @Test
-    fun `guide date strip always offers three consecutive local dates across DST`() {
+    fun `guide date strip only offers a third day that has evening listings`() {
         val zone = java.time.ZoneId.of("Europe/London")
         val start = java.time.LocalDate.parse("2026-10-25")
 
-        val dates = guideStripDates(start)
-
-        assertEquals(3, dates.size)
-        assertEquals(start, dates.first())
-        assertEquals(start.plusDays(2), dates.last())
-        assertEquals(
-            Instant.parse("2026-10-24T23:00:00Z"),
-            timelineStartForGuideDate(dates.first(), zone),
+        val channel = SampleGuideRepository().channels().first()
+        fun listing(startsAt: String) = channel.copy(
+            programmes = listOf(
+                Programme(
+                    id = startsAt, title = "Film", episodeLabel = null, synopsis = "",
+                    startsAt = Instant.parse(startsAt), endsAt = Instant.parse(startsAt).plusSeconds(7200),
+                ),
+            ),
         )
+        val twoDays = listOf(start, start.plusDays(1))
+
+        assertEquals(twoDays, guideStripDates(start, emptyList(), zone))
+        // Running past midnight isn't enough to call it a day.
+        assertEquals(twoDays, guideStripDates(start, listOf(listing("2026-10-27T01:00:00Z")), zone))
+        assertEquals(twoDays + start.plusDays(2), guideStripDates(start, listOf(listing("2026-10-27T19:00:00Z")), zone))
     }
 
     @Test

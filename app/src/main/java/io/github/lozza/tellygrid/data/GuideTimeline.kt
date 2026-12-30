@@ -13,12 +13,20 @@ import java.time.ZoneId
  * don't cover it. Starting on the first listed day instead hid TODAY once the
  * listings went out of date, leaving no way back to the current time.
  */
-fun guideStripDates(today: LocalDate): List<LocalDate> = List(3) { today.plusDays(it.toLong()) }
+fun guideStripDates(today: LocalDate, channels: List<GuideChannel>, zone: ZoneId): List<LocalDate> {
+    val dayAfterTomorrow = today.plusDays(2)
+    // The feed usually covers two days, and its last programmes run on past midnight.
+    // Only offer the third day when its evening, where the day opens, has something on.
+    val evening = timelineStartForGuideDate(dayAfterTomorrow, zone)
+    val hasThirdDay = channels.any { channel -> channel.programmes.any { it.isListed && it.startsAt >= evening } }
+    return listOfNotNull(today, today.plusDays(1), dayAfterTomorrow.takeIf { hasThirdDay })
+}
 
 /** True when a remembered guide position has completely passed and should jump back to now. */
 fun isGuideWindowOver(windowStart: Instant, windowLength: Duration, now: Instant): Boolean =
     windowStart.plus(windowLength) <= now
 
+private val EVENING: LocalTime = LocalTime.of(19, 0)
 private const val GUIDE_REFRESH_INTERVAL_MILLIS = 2 * 60 * 60 * 1000L
 private const val GUIDE_RETRY_INTERVAL_MILLIS = 2 * 60 * 1000L
 
@@ -58,6 +66,6 @@ fun stepLater(
     return GuideStep(maxOf(soonest, nextHalfHour.plus(halfHour).minus(windowLength)), next)
 }
 
-/** The start of a local guide day, including the correct Europe/London DST offset. */
+/** Where a day opens in the Guide: 7pm, when most people watch, in local time. */
 fun timelineStartForGuideDate(date: LocalDate, zone: ZoneId): Instant =
-    date.atTime(LocalTime.MIDNIGHT).atZone(zone).toInstant()
+    date.atTime(EVENING).atZone(zone).toInstant()

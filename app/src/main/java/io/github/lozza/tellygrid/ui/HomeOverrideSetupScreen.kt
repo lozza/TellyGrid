@@ -42,7 +42,7 @@ import android.os.Build
 import io.github.lozza.tellygrid.R
 
 /**
- * Full-screen setup gate shown whenever the "TellyGrid Home button override" accessibility
+ * Full-screen setup gate shown whenever the "TellyGrid Home button" accessibility
  * service is off: on first install, and again if the TV switches it off later (some TVs do
  * after a restart or an app update). Without it the remote's Home button opens the stock
  * launcher instead of TellyGrid, but the user can choose "Skip for now" and carry on.
@@ -67,7 +67,7 @@ fun HomeOverrideSetupScreen(
     var appInfoFailed by remember { mutableStateOf(false) }
     // TellyGrid is the launcher, so Back has nowhere sensible to go from here.
     BackHandler {}
-    MaterialTheme(typography = TellyGridTypography) {
+    MaterialTheme(typography = TellyGridTypography) { ClearHighlights {
         Box(Modifier.fillMaxSize().background(ScreenBackground)) {
             Column(Modifier.fillMaxSize().padding(horizontal = 72.dp, vertical = 28.dp).widthIn(max = 820.dp)) {
                 // The steps give way on a small screen, so the buttons below always stay on it.
@@ -79,7 +79,7 @@ fun HomeOverrideSetupScreen(
                 )
                 Spacer(Modifier.height(18.dp))
                 Text(
-                    "ONE-TIME SETUP",
+                    "QUICK SETUP",
                     color = ScreenAccent,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
@@ -87,44 +87,43 @@ fun HomeOverrideSetupScreen(
                 )
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    "Turn on the TellyGrid Home button",
+                    "Make the Home button open TellyGrid",
                     color = ScreenPaper,
                     fontSize = 30.sp,
                     fontWeight = FontWeight.Bold,
                 )
                 Spacer(Modifier.height(10.dp))
                 Text(
-                    "TellyGrid needs its accessibility service switched on so the Home button on your " +
-                        "remote always brings you back here, instead of the TV's built-in home screen. " +
-                        "It only responds to the Home button and any buttons you set up yourself. It does not read, " +
-                        "record or change anything on screen.",
+                    "Right now, Home on your remote opens your TV's own home screen. Turn on TellyGrid in the TV's " +
+                        "Accessibility settings and it'll come here instead. TellyGrid can't see what's on your " +
+                        "screen. It only listens for the Home button and any other buttons you set up.",
                     color = ScreenMuted,
                     fontSize = 15.sp,
                 )
                 Spacer(Modifier.height(14.dp))
                 if (restricted) {
                     // Android 13+: allow restricted settings first, or the switch flips back off.
-                    SetupStep(1, "Select Open TellyGrid app info below")
-                    SetupStep(2, "Press ⋮ (top right), choose Allow restricted settings, then press Back")
-                    SetupStep(3, "Select Open Accessibility settings and choose TellyGrid Home button override")
-                    SetupStep(4, "Switch it on, confirm, then press Back to return here")
+                    SetupStep(1, "Open TellyGrid's app info, using the button below")
+                    SetupStep(2, "Press ⋮ at the top right, pick Allow restricted settings, then press Back")
+                    SetupStep(3, "Open Accessibility settings and pick TellyGrid Home button")
+                    SetupStep(4, "Switch it on, say OK, then press Back until you're here again")
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        "Android 13 and newer blocks this switch for apps installed outside the Play Store, " +
-                            "which is why it flips back off. No ⋮ menu? From a computer run: " +
+                        "If the switch turns itself back off, that's Android being careful with apps that aren't from " +
+                            "the Play Store. Steps 1 and 2 sort it. No ⋮ menu? Run this from a computer: " +
                             "adb shell appops set io.github.lozza.tellygrid ACCESS_RESTRICTED_SETTINGS allow",
                         color = ScreenMuted,
                         fontSize = 13.sp,
                     )
                 } else {
-                    SetupStep(1, "Select Open Accessibility settings below")
-                    SetupStep(2, "Choose TellyGrid Home button override")
-                    SetupStep(3, "Switch it on, confirm, then press Back to return here")
+                    SetupStep(1, "Open Accessibility settings, using the button below")
+                    SetupStep(2, "Pick TellyGrid Home button")
+                    SetupStep(3, "Switch it on, say OK, then press Back until you're here again")
                 }
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    "Can't find it? Open your TV's Settings and look for Accessibility. It's usually under " +
-                        "Device Preferences, System or General (on Philips TVs: Android settings, Device Preferences).",
+                    "Can't find it? Look for Accessibility in your TV's own settings. It's usually under Device " +
+                        "Preferences, System or General. On a Philips, try Android settings, then Device Preferences.",
                     color = ScreenMuted,
                     fontSize = 13.sp,
                 )
@@ -142,8 +141,8 @@ fun HomeOverrideSetupScreen(
                     SetupButton("Skip for now", onSkip, primary = false)
                     Spacer(Modifier.width(16.dp))
                     Text(
-                        "TellyGrid still works, but your remote's Home button opens the TV's own home screen. " +
-                            "Turn it on later from Settings, Home override.",
+                        "You can still use TellyGrid, but Home will open your TV's own home screen. " +
+                            "Change your mind any time in Settings, Home button.",
                         color = ScreenMuted,
                         fontSize = 13.sp,
                     )
@@ -151,7 +150,7 @@ fun HomeOverrideSetupScreen(
                 if (appInfoFailed) {
                     Spacer(Modifier.height(12.dp))
                     Text(
-                        "This TV wouldn't open TellyGrid's app info from here. Open Settings, Apps, TellyGrid instead.",
+                        "Your TV wouldn't open that from here. Go to Settings, Apps, TellyGrid instead.",
                         color = FocusRing,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold,
@@ -160,7 +159,7 @@ fun HomeOverrideSetupScreen(
                 if (settingsFailed) {
                     Spacer(Modifier.height(12.dp))
                     Text(
-                        "This TV wouldn't open its settings from here. Press the Settings button on your remote " +
+                        "Your TV wouldn't open its settings from here. Press the Settings button on your remote " +
                             "(or the gear icon), then find Accessibility.",
                         color = FocusRing,
                         fontSize = 14.sp,
@@ -171,10 +170,9 @@ fun HomeOverrideSetupScreen(
                     Spacer(Modifier.height(12.dp))
                     Text(
                         if (restricted) {
-                            "It's still switched off. If the switch flips back off, allow restricted settings " +
-                                "in TellyGrid's app info first, then try again."
+                            "It's still off. If the switch keeps turning itself off, do steps 1 and 2 first, then try again."
                         } else {
-                            "It's still switched off. Open Accessibility settings and turn on TellyGrid Home button override."
+                            "It's still off. Open Accessibility settings and switch on TellyGrid Home button."
                         },
                         color = FocusRing,
                         fontSize = 14.sp,
@@ -183,7 +181,7 @@ fun HomeOverrideSetupScreen(
                 }
             }
         }
-    }
+    } }
 }
 
 @Composable

@@ -48,7 +48,7 @@ private sealed interface RemoteButtonsStep {
 
 /**
  * Settings > Remote buttons: press a button on the remote, then pick the page it opens.
- * The Home override accessibility service catches the button anywhere on the TV,
+ * The Home button accessibility service catches the button anywhere on the TV,
  * including inside other apps.
  */
 @Composable
@@ -66,7 +66,7 @@ fun RemoteButtonsScreen(homeOverrideEnabled: Boolean, onEnableHomeOverride: () -
             RemoteButtonsStep.List -> {
                 ScreenTitle(
                     "REMOTE BUTTONS",
-                    "Choose what a button on your remote opens. It works anywhere on the TV, even inside other apps.",
+                    "Pick what a button on your remote opens. It works everywhere, even in other apps.",
                 )
                 Spacer(Modifier.height(16.dp))
                 LazyColumn(
@@ -76,8 +76,8 @@ fun RemoteButtonsScreen(homeOverrideEnabled: Boolean, onEnableHomeOverride: () -
                     // The same service catches both, so without it no press would ever arrive.
                     if (!homeOverrideEnabled) item {
                         SettingsRow(
-                            title = "Turn on Home override first",
-                            detail = "TellyGrid can't see your remote's buttons until it's on",
+                            title = "Turn on the Home button setting first",
+                            detail = "TellyGrid can't tell which button you press until it's on",
                             action = "TURN ON",
                             onClick = onEnableHomeOverride,
                             requestInitialFocus = true,

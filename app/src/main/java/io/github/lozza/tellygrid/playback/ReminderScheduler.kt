@@ -90,7 +90,7 @@ class ReminderScheduler(private val context: Context) {
             val manager = context.getSystemService(NotificationManager::class.java)
             manager.createNotificationChannel(
                 NotificationChannel(CHANNEL_ID, "Programme reminders", NotificationManager.IMPORTANCE_DEFAULT).apply {
-                    description = "Alerts for programmes saved in TellyGrid"
+                    description = "A nudge just before something you wanted to watch"
                 },
             )
             val openApp = PendingIntent.getActivity(

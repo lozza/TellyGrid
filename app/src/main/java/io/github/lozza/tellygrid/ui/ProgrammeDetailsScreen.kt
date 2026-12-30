@@ -72,7 +72,7 @@ fun ProgrammeDetailsScreen(
             Text(it, color = Color(0xFFCDBFDB), fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
         }
         Text(
-            programme.synopsis.ifBlank { "Programme information is unavailable for this listing." },
+            programme.synopsis.ifBlank { "There's no description for this one." },
             color = Color(0xFFD3D9DF), fontSize = 20.sp, lineHeight = 28.sp,
             modifier = Modifier.fillMaxWidth(0.76f),
         )
@@ -82,7 +82,7 @@ fun ProgrammeDetailsScreen(
             if (canRemind) {
                 DetailAction(label = if (hasReminder) "CANCEL REMINDER" else "SET REMINDER", primary = true, initialFocus = true, onClick = onToggleReminder)
                 if (!notificationsAllowed) {
-                    DetailAction(label = "ENABLE TV ALERTS", onClick = onRequestNotificationPermission)
+                    DetailAction(label = "TURN ON TV ALERTS", onClick = onRequestNotificationPermission)
                 }
             }
             DetailAction(label = detailWatchLabel(channel, programme, later = canRemind), primary = !canRemind, initialFocus = !canRemind, onClick = onWatch)
@@ -100,10 +100,10 @@ fun ProgrammeDetailsScreen(
         if (canRemind) {
             Text(
                 when {
-                    hasReminder && notificationsAllowed -> "A TV notification is scheduled locally for this programme."
-                    hasReminder -> "This reminder is saved in TellyGrid. Enable TV alerts to receive a notification."
-                    notificationsAllowed -> "Set a local reminder; TellyGrid will show a message on this TV just before it starts."
-                    else -> "Set an in-app reminder, then choose Enable TV alerts if you want a notification."
+                    hasReminder && notificationsAllowed -> "Reminder set. You'll get a message on screen just before it starts."
+                    hasReminder -> "Reminder set. Turn on TV alerts to get a notification as well."
+                    notificationsAllowed -> "Set a reminder and you'll get a message on screen just before it starts."
+                    else -> "Set a reminder, then turn on TV alerts if you'd like a notification as well."
                 },
                 color = Color(0xFFCDBFDB), fontSize = 12.sp,
             )
@@ -146,11 +146,11 @@ private fun detailWatchLabel(channel: GuideChannel, programme: Programme, later:
 
 private fun detailAvailability(channel: GuideChannel, programme: Programme): String = when (val target = channel.playback) {
     is PlaybackTarget.ProviderHandoff -> when {
-        programme.contentUri != null -> "TellyGrid has a provider-owned programme link. Playback and sign-in remain in ${target.provider.displayName}."
-        target.terrestrialLcn != null -> "This channel may use the local TV tuner on compatible televisions; otherwise TellyGrid opens ${target.provider.displayName}."
-        else -> "TellyGrid opens the installed ${target.provider.displayName} app. A channel-specific route has not yet been verified on this TV."
+        programme.contentUri != null -> "Opens in ${target.provider.displayName}. You may need to sign in there."
+        target.terrestrialLcn != null -> "Plays through your aerial if your TV can do it, or in ${target.provider.displayName} if not."
+        else -> "Opens ${target.provider.displayName}. You might have to find the channel once you're there."
     }
-    is PlaybackTarget.LicensedStream -> "Licensed in-app playback."
-    is PlaybackTarget.PublishedChannel -> "Opens this channel in ${target.appLabel}, using the link ${target.appLabel} published to your TV."
+    is PlaybackTarget.LicensedStream -> "Plays in TellyGrid."
+    is PlaybackTarget.PublishedChannel -> "Opens this channel in ${target.appLabel}."
     is PlaybackTarget.Unavailable -> target.reason
 }

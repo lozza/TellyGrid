@@ -72,7 +72,7 @@ fun GuideSearchScreen(
     ) {
         Text("SEARCH", color = Color.White, fontWeight = FontWeight.Medium, fontSize = 25.sp, letterSpacing = 1.sp)
         Text(
-            "Search titles, episodes, channels and providers. Results stay on this TV.",
+            "Find a programme, episode or channel in the next couple of days.",
             color = Color(0xFFCDBFDB), fontSize = 13.sp,
         )
         Spacer(Modifier.height(18.dp))

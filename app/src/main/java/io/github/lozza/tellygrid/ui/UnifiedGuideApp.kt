@@ -358,7 +358,7 @@ fun UnifiedGuideApp(
             onBackground = Color.White,
             onSurface = Color.White,
         ),
-    ) {
+    ) { ClearHighlights {
         val playing = playerTarget
         // Back from the guide returns to TellyGrid's Home rather than leaving the launcher.
         // Screens opened on top of the guide register their own handlers later, so they win.
@@ -598,5 +598,5 @@ fun UnifiedGuideApp(
                 )
             }
         }
-    }
+    } }
 }

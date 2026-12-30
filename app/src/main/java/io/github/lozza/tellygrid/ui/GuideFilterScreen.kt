@@ -52,13 +52,13 @@ fun GuideFilterScreen(
     Column(
         Modifier.fillMaxSize().background(ScreenBackground).then(ScreenPadding),
     ) {
-        ScreenTitle("GUIDE FILTERS", "Choose a category and optionally a provider. Both filters apply together.")
+        ScreenTitle("GUIDE FILTERS", "Pick a type of channel, an app, or both.")
         Spacer(Modifier.height(22.dp))
         LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 28.dp)) {
             item {
                 FilterRow(
                     title = "Clear filters",
-                    detail = "Show every available channel",
+                    detail = "Show every channel",
                     selected = settings.filter == GuideFilter.ALL && settings.providerFilter == null,
                     onClick = onClearFilters,
                     requestInitialFocus = true,

@@ -2,7 +2,7 @@
 <channels>
   <channel site="sky.com" site_id="GB#3000" lang="en" xmltv_id="bbc-one">BBC One London HD</channel>
   <channel site="sky.com" site_id="GB#2075" lang="en" xmltv_id="bbc-two">BBC Two HD</channel>
-  <channel site="sky.com" site_id="GB#1043" lang="en" xmltv_id="itv1">ITV1 London HD</channel>
+  <channel site="sky.com" site_id="GB#6504" lang="en" xmltv_id="itv1">ITV1 London HD</channel>
   <channel site="sky.com" site_id="GB#1202" lang="en" xmltv_id="channel-4">Channel 4 HD</channel>
   <channel site="sky.com" site_id="GB#4058" lang="en" xmltv_id="five">5 HD</channel>
   <channel site="sky.com" site_id="GB#6532" lang="en" xmltv_id="itv2">ITV2 HD</channel>

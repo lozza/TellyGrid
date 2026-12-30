@@ -29,10 +29,10 @@ BBC One and ITV1 listings are for London. **Settings → Freeview region** chang
 ## Setup
 
 1. [Download the APK](https://github.com/lozza/TellyGrid/releases/latest) from Releases and open it on your TV or box to install it. Allow installs from the app you used to open the APK if Android asks.
-2. Open TellyGrid. If you want the remote's **Home** button to open TellyGrid, turn on **TellyGrid Home button override** in Accessibility. Choose **Skip for now** to keep using the TV's Home button as usual. You can return to this in **Settings → Home override**.
+2. Open TellyGrid. If you want the remote's **Home** button to open TellyGrid, turn on **TellyGrid Home button** in Accessibility. Choose **Skip for now** to keep using the TV's Home button as usual. You can change it later in **Settings → Home button**.
 3. To update from alpha 8 or later, go to **Settings → App updates** and follow Android's install prompt. If Android asks, allow **Install unknown apps** for TellyGrid. For an earlier build, download the APK from Releases and open it directly.
 
-On Android 13 or later, the Home override switch can turn itself straight back off after sideloading. In the TV's settings, open **Apps → TellyGrid**, use the **⋮** menu to choose **Allow restricted settings**, then try again. If your TV has no **⋮** menu and you already use ADB, run this from a connected computer:
+On Android 13 or later, the TellyGrid Home button switch can turn itself straight back off after sideloading. In the TV's settings, open **Apps → TellyGrid**, use the **⋮** menu to choose **Allow restricted settings**, then try again. If your TV has no **⋮** menu and you already use ADB, run this from a connected computer:
 
 ```sh
 adb shell appops set io.github.lozza.tellygrid ACCESS_RESTRICTED_SETTINGS allow

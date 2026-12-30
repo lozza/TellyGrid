@@ -35,7 +35,7 @@ On the reference Philips TV, the manufacturer BBC and ITV wrappers rejected the 
 
 ## Launcher and updates
 
-- **Home override and remote mapping.** The optional accessibility service handles the Home key and eligible buttons the player maps. Players can skip setup and return through **Settings → Home override**. Mapped buttons use the same service. Which buttons the TV passes through still depends on the device. [Home override setup](../README.md#setup)
+- **Home button and remote mapping.** The optional accessibility service handles the Home key and eligible buttons the player maps. Players can skip setup and return through **Settings → Home button**. Mapped buttons use the same service. Which buttons the TV passes through still depends on the device. [Home button setup](../README.md#setup)
 - **Favourites and Apps.** Favourites are stored under `favourite_shows_v1`. Guide favourites match by title. The Apps screen listens for install, update and removal events. Remote shortcuts and app-list refresh still need a pass on the 8.4 APK.
 - **Updates.** `AppUpdater.kt` reads published GitHub releases with an APK asset and hands a selected update to Android's installer. The release parser has unit tests. End-to-end installation from an older build to the 8.4 APK is still unrecorded. Android needs permission to install from TellyGrid and a compatible signing key.
 

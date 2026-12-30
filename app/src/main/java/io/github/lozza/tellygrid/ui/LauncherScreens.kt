@@ -312,9 +312,9 @@ fun LauncherHomeScreen(
         }
         if (!tvListingsAllowed) item {
             HomeSection {
-                SectionHeading("APP RECOMMENDATIONS", "Allow TellyGrid to show the programmes your TV apps publish")
+                SectionHeading("APP RECOMMENDATIONS", "See what your apps suggest, right here on Home")
                 Spacer(Modifier.height(14.dp))
-                LauncherNavItem("ENABLE APP RECOMMENDATIONS", focusKey = "menu:recommendations", onClick = onRequestTvListingsPermission)
+                LauncherNavItem("TURN ON APP RECOMMENDATIONS", focusKey = "menu:recommendations", onClick = onRequestTvListingsPermission)
             }
         }
         val publishedWatchNext = publishedRecommendations.watchNext
@@ -438,7 +438,7 @@ fun LauncherHomeScreen(
                 Text(guideStatus, color = LauncherMuted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                 LauncherAction("SET AS DEFAULT", onSetDefaultLauncher, focusKey = "default")
                 Spacer(Modifier.width(12.dp))
-                LauncherAction("HOME OVERRIDE", onEnableHomeOverride, focusKey = "override")
+                LauncherAction("HOME BUTTON", onEnableHomeOverride, focusKey = "override")
             }
         }
     }
@@ -603,7 +603,7 @@ fun LauncherAppsScreen(
             contentPadding = androidx.compose.foundation.layout.PaddingValues(top = 8.dp, bottom = 420.dp),
         ) {
             if (showHomeSettings) item {
-                SectionHeading("HOME ROW ORDER", "All selected apps appear on Home")
+                SectionHeading("HOME ROW ORDER", "These apps show on Home")
                 Spacer(Modifier.height(12.dp))
                 LazyRow(Modifier.snapSection(0), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
                     items(orderedHomeApps) { app ->
@@ -628,7 +628,7 @@ fun LauncherAppsScreen(
                 }
             }
             if (showHomeSettings) item {
-                SectionHeading("ADD TO HOME", "Choose any installed TV app")
+                SectionHeading("ADD TO HOME", "Pick any app on your TV")
                 Spacer(Modifier.height(12.dp))
                 LazyRow(Modifier.snapSection(1), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
                     items(availableHomeApps) { app ->
@@ -644,7 +644,7 @@ fun LauncherAppsScreen(
                 }
             }
             if (showHomeSettings && watchNextApps.isNotEmpty()) item {
-                SectionHeading("WATCH NEXT APPS", "Choose which apps can add programmes to Watch Next on Home")
+                SectionHeading("WATCH NEXT APPS", "Pick which apps can add to Watch Next on Home")
                 Spacer(Modifier.height(12.dp))
                 LazyRow(Modifier.snapSection(2), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
                     items(watchNextApps, key = { it.packageName }) { app ->
@@ -817,9 +817,10 @@ private fun RotatingHero(
         val same = slides.indexOfFirst { it.title == shownTitle }
         if (same >= 0) index = same
     }
-    // Keyed on index so a manual Left/Right change restarts the 8-second timer.
-    LaunchedEffect(slides, index) {
-        if (slides.size > 1) {
+    // Stays put while its button is highlighted, or OK could open a show that has just swapped in.
+    var highlighted by remember { mutableStateOf(false) }
+    LaunchedEffect(slides, index, highlighted) {
+        if (slides.size > 1 && !highlighted) {
             delay(8_000)
             index = (index + 1) % slides.size
         }
@@ -890,7 +891,7 @@ private fun RotatingHero(
             Spacer(Modifier.height(17.dp))
             // Left/Right on the button steps through the slides by hand.
             Box(
-                Modifier.onPreviewKeyEvent { event ->
+                Modifier.onFocusChanged { highlighted = it.hasFocus }.onPreviewKeyEvent { event ->
                     if (event.type != KeyEventType.KeyDown || slides.size < 2) false else when (event.key) {
                         Key.DirectionRight -> { index = (index + 1) % slides.size; true }
                         Key.DirectionLeft -> { index = (index - 1 + slides.size) % slides.size; true }
