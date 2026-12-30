@@ -2,6 +2,7 @@ package io.github.lozza.tellygrid.playback
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.net.Uri
 import io.github.lozza.tellygrid.data.ProviderApp
@@ -10,6 +11,8 @@ import io.github.lozza.tellygrid.data.ProviderId
 data class InstalledTvApp(
     val packageName: String,
     val label: String,
+    /** The app calls itself a video app, and somebody chose to install it. */
+    val isVideo: Boolean = false,
 )
 
 data class TvApps(
@@ -32,9 +35,11 @@ class TvAppDiscovery(private val context: Context) {
             .flatMap { packageManager.queryIntentActivities(it, PackageManager.MATCH_ALL) }
             .filter { it.activityInfo.packageName != context.packageName }
             .map {
+                val info = it.activityInfo.applicationInfo
                 InstalledTvApp(
                     packageName = it.activityInfo.packageName,
                     label = it.loadLabel(packageManager).toString().ifBlank { it.activityInfo.packageName },
+                    isVideo = info.category == ApplicationInfo.CATEGORY_VIDEO && info.flags and ApplicationInfo.FLAG_SYSTEM == 0,
                 )
             }
             .distinctBy { it.packageName }

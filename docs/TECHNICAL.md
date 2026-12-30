@@ -47,7 +47,7 @@ The wireframe describes the intended remote navigation and playback flow. Use th
 | Area | Source |
 |---|---|
 | Guide listings | `data/GuideModels.kt`, `data/SkyGuideRepository.kt`, `data/XmlTvGuideParser.kt`, `data/GuideCache.kt` |
-| App discovery and handoff | `playback/TvAppDiscovery.kt`, `playback/AppHandoffLauncher.kt`, `ui/ProviderSetupScreen.kt`, `ui/WatchingSetupScreen.kt`, `data/FreeApps.kt` |
+| App discovery and handoff | `playback/TvAppDiscovery.kt`, `playback/AppHandoffLauncher.kt`, `ui/ProviderSetupScreen.kt`, `ui/WatchingSetupScreen.kt`, `data/AppsToGet.kt` |
 | Tuner and player | `playback/NativeTvChannelLauncher.kt`, `ui/NativeTvPlayerScreen.kt`, `ui/LiveGuide.kt` |
 | Home setup and shortcuts | `playback/HomeOverrideAccessibilityService.kt`, `ui/WelcomeScreen.kt`, `ui/HomeOverrideSetupScreen.kt`, `ui/RemoteButtonsScreen.kt` |
 | Home, Apps and Watchlist pages | `ui/LauncherScreens.kt`, `ui/AppIcons.kt`, `ui/RemoteImage.kt` |

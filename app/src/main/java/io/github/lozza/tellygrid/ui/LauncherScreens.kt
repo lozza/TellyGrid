@@ -111,6 +111,7 @@ import io.github.lozza.tellygrid.data.BbcIplayerEpisode
 import io.github.lozza.tellygrid.data.FavouriteShow
 import io.github.lozza.tellygrid.data.FavouriteSource
 import io.github.lozza.tellygrid.data.asFavourite
+import io.github.lozza.tellygrid.data.knownTvPackages
 import io.github.lozza.tellygrid.data.isListed
 import io.github.lozza.tellygrid.data.isOnAt
 import io.github.lozza.tellygrid.data.listingsUnavailable
@@ -768,7 +769,7 @@ private val FreePlayerPackages: Set<String> =
         .toSet() + "com.google.android.youtube.tv"
 
 internal fun isHomeStreamingApp(app: InstalledTvApp): Boolean {
-    if (app.packageName in FreePlayerPackages) return true
+    if (app.isVideo || app.packageName in FreePlayerPackages || app.packageName in knownTvPackages) return true
     val searchable = "${app.label} ${app.packageName}".lowercase()
     return searchable.contains("netflix") ||
         searchable.contains("prime video") || searchable.contains("primevideo") ||

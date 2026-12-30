@@ -39,9 +39,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import io.github.lozza.tellygrid.data.FreeApp
+import io.github.lozza.tellygrid.data.AppToGet
 import io.github.lozza.tellygrid.data.GuideSettings
-import io.github.lozza.tellygrid.data.freeAppsToGet
+import io.github.lozza.tellygrid.data.appsToGet
 import io.github.lozza.tellygrid.playback.InstalledTvApp
 import io.github.lozza.tellygrid.playback.TvApps
 import io.github.lozza.tellygrid.playback.Tuner
@@ -59,7 +59,7 @@ fun WatchingSetupScreen(
     onUsesAerial: (Boolean) -> Unit,
     /** Asks to see the TV's channels, or opens its settings to tune them in. */
     onFindChannels: () -> Unit,
-    onGetApp: (FreeApp) -> Unit,
+    onGetApp: (AppToGet) -> Unit,
     doneLabel: String,
     onDone: () -> Unit,
     onBack: () -> Unit,
@@ -69,12 +69,16 @@ fun WatchingSetupScreen(
     val found = remember(apps, linked) {
         (apps.installed.filter(::isHomeStreamingApp) + linked.values).distinctBy { it.packageName }.sortedBy { it.label.lowercase() }
     }
-    val toGet = remember(apps, linked) { freeAppsToGet(linked.keys, apps.installed.map { it.packageName }.toSet()) }
+    val (free, others) = remember(apps, linked) { appsToGet(
+            have = linked.keys,
+            packages = apps.installed.map { it.packageName }.toSet(),
+            labels = apps.installed.map { it.label }.toSet(),
+        ).partition { it.free } }
     MaterialTheme(typography = TellyGridTypography) { ClearHighlights {
         Column(Modifier.fillMaxSize().background(ScreenBackground).padding(horizontal = 50.dp, vertical = 28.dp)) {
             Text("What do you watch?", color = ScreenPaper, fontSize = 30.sp, fontWeight = FontWeight.Bold)
             Text(
-                if (found.isEmpty() && tuner.numbers.isEmpty() && apps.loaded) "You haven't got any TV apps yet. Any of the free ones below will get you started."
+                if (found.isEmpty() && tuner.numbers.isEmpty() && apps.loaded) "You haven't got any TV apps yet. Any of these will get you started."
                 else "These are already on your TV. Untick anything you don't use.",
                 color = ScreenMuted, fontSize = 16.sp, modifier = Modifier.padding(top = 6.dp, bottom = 16.dp),
             )
@@ -89,17 +93,25 @@ fun WatchingSetupScreen(
                     }
                 }
                 TileRows(tiles)
-                if (toGet.isNotEmpty()) {
-                    Spacer(Modifier.height(18.dp))
-                    SettingsSection("Free apps you could add")
-                    Spacer(Modifier.height(8.dp))
-                    TileRows(toGet.map { app -> { modifier -> WatchingTile(app.name, app.about, null, { onGetApp(app) }, modifier) } })
+                // Not until the TV has said what it has, or it would offer them all for a moment.
+                if (apps.loaded) {
+                    AppsToGet("Free apps you could add", free, onGetApp)
+                    AppsToGet("More apps", others, onGetApp)
                 }
             }
             Spacer(Modifier.height(16.dp))
             SetupButton(doneLabel, onDone, primary = true)
         }
     } }
+}
+
+@Composable
+private fun AppsToGet(title: String, apps: List<AppToGet>, onGetApp: (AppToGet) -> Unit) {
+    if (apps.isEmpty()) return
+    Spacer(Modifier.height(18.dp))
+    SettingsSection(title)
+    Spacer(Modifier.height(8.dp))
+    TileRows(apps.map { app -> { modifier -> WatchingTile(app.name, app.about, null, { onGetApp(app) }, modifier) } })
 }
 
 private const val TILES_ACROSS = 4
@@ -162,7 +174,8 @@ private fun WatchingTile(
         Column(Modifier.weight(1f)) {
             Text(
                 title, color = if (ticked == false && !focused) ScreenMuted else ScreenPaper,
-                fontSize = 15.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold, maxLines = if (detail == null) 2 else 1, overflow = TextOverflow.Ellipsis,
+                // A long word such as "discovery+" would otherwise be split in two.
+                fontSize = if (title.split(' ').any { it.length > 9 }) 13.sp else 15.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold, maxLines = if (detail == null) 2 else 1, overflow = TextOverflow.Ellipsis,
             )
             if (detail != null) Text(detail, color = if (focused) ScreenPaper else ScreenMuted, fontSize = 11.sp, lineHeight = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
