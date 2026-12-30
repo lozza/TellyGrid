@@ -45,6 +45,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
@@ -432,6 +433,7 @@ internal fun TypedNumber(typed: String, channels: List<GuideChannel>, modifier: 
 }
 
 /** A plain Row (not LazyRow) so every day is always there to be highlighted. */
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 private fun DayChips(
     dates: List<LocalDate>,
@@ -470,6 +472,11 @@ private fun DayChips(
                 softWrap = false,
                 modifier = Modifier
                     .then(if (date == focusOn) Modifier.focusRequester(focus) else Modifier)
+                    // There's nothing beyond either end, so don't let it wander off to the menu.
+                    .focusProperties {
+                        if (date == dates.first()) left = FocusRequester.Cancel
+                        if (date == dates.last()) right = FocusRequester.Cancel
+                    }
                     .clip(TileShape)
                     .background(if (focused) FocusRed else if (date == selected) InkQuiet else Color.Transparent)
                     .onFocusChanged { focused = it.isFocused }
@@ -725,6 +732,9 @@ private fun ProgrammeTile(
         // Too short for readable text: the panel above names it when it's highlighted.
         if (width < 38.dp) return@Column
         val narrow = width < 80.dp
+        // Better one line cut short than "Midsome" over "r Murders".
+        val longestWord = remember(programme.title) { programme.title.split(' ', '-').maxOf { it.length } }
+        val splitsWord = (if (narrow) 6.dp else 7.5.dp) * longestWord > width - (if (narrow) 6.dp else 19.dp) - (if (isFavourite) 14.dp else 0.dp)
         Row {
             if (isFavourite) {
                 // A red dot, to match the red button, for a show on the Watchlist. White when highlighted, as red on red would disappear.
@@ -737,7 +747,8 @@ private fun ProgrammeTile(
                 lineHeight = if (narrow) 11.sp else 13.sp,
                 // The same weight highlighted or not, so moving only repaints and never lays text out again.
                 fontWeight = FontWeight.SemiBold,
-                maxLines = if (twoLines) 2 else 1,
+                maxLines = if (twoLines && !splitsWord) 2 else 1,
+                softWrap = !splitsWord,
                 overflow = TextOverflow.Ellipsis,
             )
         }

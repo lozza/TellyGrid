@@ -12,6 +12,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import io.github.lozza.tellygrid.data.GuideSearchGroup
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -42,6 +43,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -215,6 +217,7 @@ private fun SearchInput(
     modifier: Modifier,
 ) {
     var focused by remember { mutableStateOf(false) }
+    val focusManager = LocalFocusManager.current
     BasicTextField(
         value = query,
         onValueChange = onQueryChanged,
@@ -230,11 +233,16 @@ private fun SearchInput(
             .focusRequester(focusRequester)
             .onFocusChanged { focused = it.isFocused }
             .onPreviewKeyEvent { event ->
-                if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionDown) {
-                    onMoveToResults()
-                    true
-                } else {
-                    false
+                // The text box would otherwise keep these for its cursor, with no way out of it.
+                when {
+                    event.type != KeyEventType.KeyDown -> false
+                    event.key == Key.DirectionDown -> {
+                        onMoveToResults()
+                        true
+                    }
+                    event.key == Key.DirectionUp -> focusManager.moveFocus(FocusDirection.Up)
+                    event.key == Key.DirectionRight && query.isEmpty() -> focusManager.moveFocus(FocusDirection.Right)
+                    else -> false
                 }
             }
             .padding(horizontal = 18.dp, vertical = 14.dp),

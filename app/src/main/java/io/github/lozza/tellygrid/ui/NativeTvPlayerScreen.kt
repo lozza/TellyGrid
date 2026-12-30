@@ -245,7 +245,9 @@ fun NativeTvPlayerScreen(
             .focusRequester(focus)
             .focusable(),
     ) {
-        key(channel) {
+        // Goes up each time the picture has to be set up from scratch on the same channel.
+        var session by remember { mutableIntStateOf(0) }
+        key(channel, session) {
             // Only what the tuner itself reports: null means it hasn't said anything is wrong.
             var unavailableReason by remember { mutableStateOf<Int?>(null) }
             var noSignal by remember { mutableStateOf(false) }
@@ -270,8 +272,8 @@ fun NativeTvPlayerScreen(
                         }
                         Lifecycle.Event.ON_START -> if (stopped) {
                             stopped = false
-                            unavailableReason = null
-                            tvViewHolder[0]?.tune(channel.inputId, channel.channelUri)
+                            // A fresh TvView: tuning the old one again gave sound but a black screen.
+                            session++
                         }
                         else -> Unit
                     }
