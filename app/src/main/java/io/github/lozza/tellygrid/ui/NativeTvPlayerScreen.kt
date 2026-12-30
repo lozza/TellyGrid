@@ -73,8 +73,9 @@ fun NativeTvPlayerScreen(
         Modifier.fillMaxSize().background(Color.Black)
             .onKeyEvent { event ->
                 val action: () -> Unit = when (event.nativeKeyEvent.keyCode) {
-                    KeyEvent.KEYCODE_CHANNEL_UP, KeyEvent.KEYCODE_DPAD_UP -> ({ changeChannel(1) })
-                    KeyEvent.KEYCODE_CHANNEL_DOWN, KeyEvent.KEYCODE_DPAD_DOWN -> ({ changeChannel(-1) })
+                    // The arrows move as they do in the Guide, where Down is the next channel.
+                    KeyEvent.KEYCODE_CHANNEL_UP, KeyEvent.KEYCODE_DPAD_DOWN -> ({ changeChannel(1) })
+                    KeyEvent.KEYCODE_CHANNEL_DOWN, KeyEvent.KEYCODE_DPAD_UP -> ({ changeChannel(-1) })
                     KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_INFO ->
                         ({ bannerRequests++ })
                     else -> return@onKeyEvent false
