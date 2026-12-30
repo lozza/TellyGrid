@@ -822,9 +822,11 @@ private fun ChannelIdentity(
         Text(
             text = channel.number.toString(),
             color = if (focused) Paper else Signal,
-            // TiviMate's four-digit numbers would wrap at full size.
-            fontSize = if (channel.number > 999) 13.sp else 18.sp,
+            // Longer numbers would wrap at full size: 402, or TiviMate's 2000 and up.
+            fontSize = when { channel.number > 999 -> 13.sp; channel.number > 99 -> 15.sp; else -> 18.sp },
             fontWeight = FontWeight.Black,
+            maxLines = 1,
+            softWrap = false,
             modifier = Modifier.width(35.dp),
         )
         Box(
