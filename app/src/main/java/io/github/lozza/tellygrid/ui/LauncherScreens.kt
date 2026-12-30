@@ -10,7 +10,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.window.Dialog
@@ -29,9 +28,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -47,6 +46,17 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.foundation.relocation.BringIntoViewResponder
+import androidx.compose.foundation.relocation.bringIntoViewResponder
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.toSize
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.items as gridItems
+import androidx.compose.foundation.lazy.grid.itemsIndexed as gridItemsIndexed
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -70,6 +80,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.foundation.focusGroup
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -78,18 +91,16 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.graphics.drawable.toBitmap
 import io.github.lozza.tellygrid.data.GuideChannel
 import io.github.lozza.tellygrid.data.GuideCategory
 import io.github.lozza.tellygrid.data.GuideFilter
+import io.github.lozza.tellygrid.data.GuideReminder
 import io.github.lozza.tellygrid.data.PlaybackTarget
 import io.github.lozza.tellygrid.data.Programme
 import io.github.lozza.tellygrid.data.ProviderId
@@ -133,27 +144,39 @@ private val TextOverArtwork = Shadow(color = Color.Black.copy(alpha = 0.9f), off
 
 /** Scrolls only as far as needed to reveal the focused item; no scrolling if it's already visible. */
 @OptIn(ExperimentalFoundationApi::class)
-private val MinimalBringIntoView = object : BringIntoViewSpec {
+private class MinimalScroll(private val largestMargin: Float) : BringIntoViewSpec {
     override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
-        // Don't move if the item is already on screen; otherwise reveal it with a small margin
-        // so it doesn't sit hard against the screen edge.
-        val margin = (containerSize * 0.06f).coerceAtMost(64f)
+        // Don't move if the item is already comfortably on screen; otherwise reveal it with a
+        // small margin so it doesn't sit hard against the edge.
+        val margin = (containerSize * 0.12f).coerceAtMost(largestMargin)
         val trailing = offset + size
         return when {
+            size + 2 * margin <= containerSize -> when {
+                offset < margin -> offset - margin
+                trailing > containerSize - margin -> trailing - containerSize + margin
+                else -> 0f
+            }
             offset >= 0f && trailing <= containerSize -> 0f
             offset < 0f || size > containerSize -> offset - margin
             else -> trailing - containerSize + margin
         }
     }
-
 }
+
+@OptIn(ExperimentalFoundationApi::class)
+private val MinimalBringIntoView = MinimalScroll(largestMargin = 64f)
+
+/** Room for a section's heading above the first row of its grid. */
+@OptIn(ExperimentalFoundationApi::class)
+private val GridBringIntoView = MinimalScroll(largestMargin = 100f)
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun LauncherHomeScreen(
     focus: HomeFocus,
     onBrowse: (GuideFilter) -> Unit,
-    guideStatus: String,
+    /** Only when something needs saying. */
+    status: String?,
     featuredChannel: GuideChannel?,
     featuredProgramme: Programme?,
     guideChannels: List<GuideChannel>,
@@ -162,21 +185,18 @@ fun LauncherHomeScreen(
     publishedRecommendations: TvPublishedRecommendations,
     tvListingsAllowed: Boolean,
     onRequestTvListingsPermission: () -> Unit,
-    onOpenGuide: () -> Unit,
+    onOpenPage: (TopPage) -> Unit,
+    /** Back from the top of Home. Does nothing when TellyGrid is the TV's home screen. */
+    onLeave: () -> Unit,
     onWatchProgramme: (GuideChannel, Programme) -> Unit,
     onLaunchApp: (InstalledTvApp) -> Unit,
     onOpenPublishedProgramme: (TvPublishedProgramme) -> Unit,
     bbcIplayerEpisodes: List<BbcIplayerEpisode>,
     onOpenBbcIplayerEpisode: (BbcIplayerEpisode) -> Unit,
-    onOpenApps: () -> Unit,
-    onOpenSettings: () -> Unit,
-    onSetDefaultLauncher: () -> Unit,
-    onEnableHomeOverride: () -> Unit,
     launcherAppOrder: List<String>,
     hiddenWatchNextPackages: Set<String>,
     favouriteKeys: Set<String>,
     onToggleFavourite: (FavouriteShow) -> Unit,
-    onOpenFavourites: () -> Unit,
 ) {
     val now by rememberCurrentMinute()
     // Holding OK (or Menu/Info) on a show opens its record/favourite options.
@@ -215,15 +235,18 @@ fun LauncherHomeScreen(
                 .map { LauncherShelfItem(channel, it, channel.providerId()?.let(linkedProviderApps::get)) }
         }
     }
-    val linkedProgrammeItems = allLinkedItems.filter { it.programme.endsAt > now }
-    val seriesItems = spreadAcrossApps(linkedProgrammeItems.filter { it.channel.category != GuideCategory.MOVIES })
-    val movieItems = spreadAcrossApps(linkedProgrammeItems.filter { it.channel.category == GuideCategory.MOVIES })
-    val providerShelves = linkedProviderApps.entries.mapNotNull { (providerId, app) ->
-        val items = channelItems
-            // Free-to-air channels (e.g. Sky Mix on Freeview) belong to the TV's tuner, not the app shelf.
-            .filter { it.channel.providerId() == providerId && (it.channel.playback as? PlaybackTarget.ProviderHandoff)?.terrestrialLcn == null }
-            .take(8)
-        if (items.isEmpty()) null else Triple(providerId, app, items)
+    val (seriesItems, movieItems) = remember(allLinkedItems, now) {
+        val (movies, series) = allLinkedItems.filter { it.programme.endsAt > now }.partition { it.channel.category == GuideCategory.MOVIES }
+        spreadAcrossApps(series) to spreadAcrossApps(movies)
+    }
+    val providerShelves = remember(channelItems, linkedProviderApps) {
+        linkedProviderApps.entries.mapNotNull { (providerId, app) ->
+            val items = channelItems
+                // Free-to-air channels (e.g. Sky Mix on Freeview) belong to the TV's tuner, not the app shelf.
+                .filter { it.channel.providerId() == providerId && (it.channel.playback as? PlaybackTarget.ProviderHandoff)?.terrestrialLcn == null }
+                .take(8)
+            if (items.isEmpty()) null else Triple(providerId, app, items)
+        }
     }
     val streamingApps = remember(installedApps, launcherAppOrder) {
         homeAppsFor(installedApps, launcherAppOrder)
@@ -245,12 +268,28 @@ fun LauncherHomeScreen(
         ).takeUnless { it.isEmpty() && guideChannels.isEmpty() }
     }
 
+    val publishedWatchNext = remember(publishedRecommendations, installedByPackage, hiddenWatchNextPackages) {
+        publishedRecommendations.watchNext
+            .filter { it.packageName in installedByPackage && it.packageName !in hiddenWatchNextPackages }
+            .take(12)
+    }
+
     // Android TV's default scrolling pins the focused row near the top of the screen, which
     // pushed the banner away as soon as the apps row was focused. Only scroll when needed.
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     remember(focus) { focus.beginRestore() }
     val menu = remember { FocusRequester() }
+    // Back goes to the top of Home first, however far down the page it is pressed.
+    BackHandler {
+        if (focus.key == HomeFocus.TOP && listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0) {
+            onLeave()
+        } else scope.launch {
+            listState.scrollToItem(0)
+            withFrameNanos { }
+            runCatching { menu.requestFocus() }
+        }
+    }
     LaunchedEffect(focus) {
         // Rows can take a moment to come back. If the old spot has gone, highlight the menu.
         delay(1_000)
@@ -265,24 +304,17 @@ fun LauncherHomeScreen(
     LazyColumn(
         state = listState,
         modifier = Modifier.fillMaxSize().background(LauncherInk),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 0.dp),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 44.dp),
         verticalArrangement = Arrangement.spacedBy(40.dp),
     ) {
         item {
             // Like Virgin Media's home: the banner artwork fills the screen behind the
             // navigation bar, and the first row of apps sits over its lower edge.
-            // Coming back up to the banner, the menu or Your apps: show the whole top screen,
-            // not just enough of it to reveal the focused row.
-            Box(
-                (if (heroSlides?.isEmpty() == true) Modifier else Modifier.fillMaxWidth().height(540.dp))
-                    .onFocusChanged {
-                        // Short wait so this runs after the focus change's own scroll, not before it.
-                        if (it.hasFocus) scope.launch { delay(150); listState.animateScrollToItem(0) }
-                    },
-            ) {
+            // Coming back up to the banner, the menu or Your apps shows the whole top screen.
+            Box((if (heroSlides?.isEmpty() == true) Modifier else Modifier.fillMaxWidth().height(540.dp)).scrollsAsOne()) {
                 if (heroSlides?.isEmpty() == true) {
                     Box(Modifier.padding(top = 84.dp)) {
-                        FeaturedHero(featuredChannel, featuredProgramme, featuredTitle, featuredSynopsis, guideStatus, onOpenGuide)
+                        FeaturedHero(featuredChannel, featuredProgramme, featuredTitle, featuredSynopsis) { onOpenPage(TopPage.GUIDE) }
                     }
                 } else {
                     RotatingHero(heroSlides.orEmpty(), favouriteKeys, openActions, Modifier.fillMaxSize())
@@ -297,7 +329,7 @@ fun LauncherHomeScreen(
                     }
                 }
                 CompositionLocalProvider(LocalTextStyle provides LocalTextStyle.current.copy(shadow = TextOverArtwork)) {
-                LauncherTopBar(selected = "HOME", onHome = {}, onApps = onOpenApps, onGuide = onOpenGuide, onFavourites = onOpenFavourites, onSettings = onOpenSettings, homeRequester = menu)
+                TopMenu(TopPage.HOME, onOpenPage, selectedRequester = menu)
                 }
             }
         }
@@ -317,9 +349,6 @@ fun LauncherHomeScreen(
                 LauncherNavItem("TURN ON APP RECOMMENDATIONS", focusKey = "menu:recommendations", onClick = onRequestTvListingsPermission)
             }
         }
-        val publishedWatchNext = publishedRecommendations.watchNext
-            .filter { it.packageName in installedByPackage && it.packageName !in hiddenWatchNextPackages }
-            .take(12)
         if (publishedWatchNext.isNotEmpty()) item {
             HomeSection {
                 SectionHeading("WATCH NEXT")
@@ -433,13 +462,8 @@ fun LauncherHomeScreen(
                 }
             }
         }
-        item {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(horizontal = 50.dp, vertical = 20.dp)) {
-                Text(guideStatus, color = LauncherMuted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                LauncherAction("SET AS DEFAULT", onSetDefaultLauncher, focusKey = "default")
-                Spacer(Modifier.width(12.dp))
-                LauncherAction("HOME BUTTON", onEnableHomeOverride, focusKey = "override")
-            }
+        if (!status.isNullOrBlank()) item {
+            Text(status, color = LauncherMuted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 50.dp, end = 50.dp, bottom = 24.dp))
         }
     }
     }
@@ -461,7 +485,7 @@ private fun StreamingAppTile(app: InstalledTvApp, onClick: () -> Unit) {
             .focusable(),
         contentAlignment = Alignment.Center,
     ) {
-        AppIcon(app.packageName, size = 100.dp, preferBanner = true)
+        AppIcon(app, 100.dp)
     }
 }
 
@@ -504,7 +528,7 @@ private fun RecommendationCard(
     captionColor: Color = LauncherMuted,
 ) {
     var focused by remember { mutableStateOf(false) }
-    val image by rememberRemoteImage(artworkUri, maxDimension = 480)
+    val image by rememberRemoteImage(artworkUri, maxWidth = 480)
     Column(
         modifier = modifier
             .onFocusChanged { focused = it.isFocused }
@@ -566,12 +590,9 @@ fun LauncherAppsScreen(
     hiddenWatchNextPackages: Set<String>,
     onToggleWatchNextApp: (String) -> Unit,
     onLaunchApp: (InstalledTvApp) -> Unit,
-    onOpenGuide: () -> Unit,
-    onOpenFavourites: () -> Unit,
-    onOpenSettings: () -> Unit,
-    onBack: () -> Unit,
+    onAppInfo: (InstalledTvApp) -> Unit,
+    onOpenPage: (TopPage) -> Unit,
 ) {
-    BackHandler(onBack = onBack)
     val watchNextApps = installedApps.filter { it.packageName in watchNextPublishers }.sortedBy { it.label.lowercase() }
     var showHomeSettings by remember { mutableStateOf(false) }
     val orderedHomeApps = homeAppsFor(installedApps, appOrder)
@@ -580,12 +601,26 @@ fun LauncherAppsScreen(
     val otherApps = orderedApps.filterNot(::isHomeStreamingApp)
     val homePackageNames = orderedHomeApps.map { it.packageName }.toSet()
     val availableHomeApps = orderedApps.filterNot { it.packageName in homePackageNames }
+    var optionsFor by remember { mutableStateOf<InstalledTvApp?>(null) }
+    optionsFor?.let { app ->
+        val onHome = app.packageName in homePackageNames
+        ActionsDialog(app.label, onDismiss = { optionsFor = null }) {
+            DialogButton("OPEN", initialFocus = true) { optionsFor = null; onLaunchApp(app) }
+            DialogButton(if (onHome) "TAKE OFF HOME" else "ADD TO HOME") {
+                val shown = orderedHomeApps.map { it.packageName }
+                onAppOrderChanged(if (onHome) shown - app.packageName else shown + app.packageName)
+                optionsFor = null
+            }
+            DialogButton("APP INFO") { optionsFor = null; onAppInfo(app) }
+            DialogButton("CANCEL") { optionsFor = null }
+        }
+    }
     Column(modifier = Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(LauncherInk, Color(0xFF21162E))))) {
-        LauncherTopBar(selected = "APPS", onHome = onBack, onApps = {}, onGuide = onOpenGuide, onFavourites = onOpenFavourites, onSettings = onOpenSettings)
+        TopMenu(TopPage.APPS, onOpenPage)
         Column(Modifier.weight(1f).padding(horizontal = 50.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            LauncherTab("ALL APPS", selected = !showHomeSettings, onClick = { showHomeSettings = false }, requestInitialFocus = true)
-            LauncherTab("HOME APP SETTINGS", selected = showHomeSettings, onClick = { showHomeSettings = true })
+            LauncherTab("ALL APPS", selected = !showHomeSettings, onClick = { showHomeSettings = false })
+            LauncherTab("CHOOSE APPS FOR HOME", selected = showHomeSettings, onClick = { showHomeSettings = true })
         }
         Spacer(Modifier.height(10.dp))
         val listState = rememberLazyListState()
@@ -595,14 +630,16 @@ fun LauncherAppsScreen(
         fun Modifier.snapSection(index: Int) = onFocusChanged {
             if (it.hasFocus) scope.launch { delay(250); listState.animateScrollToItem(index) }
         }
-        CompositionLocalProvider(LocalBringIntoViewSpec provides MinimalBringIntoView) {
+        if (!showHomeSettings) {
+            AppGrid(streamingApps, otherApps, onLaunchApp, onOptions = { optionsFor = it }, Modifier.weight(1f))
+        } else CompositionLocalProvider(LocalBringIntoViewSpec provides MinimalBringIntoView) {
         LazyColumn(
             state = listState,
             modifier = Modifier.weight(1f).fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(36.dp),
             contentPadding = androidx.compose.foundation.layout.PaddingValues(top = 8.dp, bottom = 420.dp),
         ) {
-            if (showHomeSettings) item {
+            item {
                 SectionHeading("HOME ROW ORDER", "These apps show on Home")
                 Spacer(Modifier.height(12.dp))
                 LazyRow(Modifier.snapSection(0), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
@@ -627,7 +664,7 @@ fun LauncherAppsScreen(
                     }
                 }
             }
-            if (showHomeSettings) item {
+            item {
                 SectionHeading("ADD TO HOME", "Pick any app on your TV")
                 Spacer(Modifier.height(12.dp))
                 LazyRow(Modifier.snapSection(1), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
@@ -643,7 +680,7 @@ fun LauncherAppsScreen(
                     }
                 }
             }
-            if (showHomeSettings && watchNextApps.isNotEmpty()) item {
+            if (watchNextApps.isNotEmpty()) item {
                 SectionHeading("WATCH NEXT APPS", "Pick which apps can add to Watch Next on Home")
                 Spacer(Modifier.height(12.dp))
                 LazyRow(Modifier.snapSection(2), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
@@ -661,29 +698,50 @@ fun LauncherAppsScreen(
                     }
                 }
             }
-            if (!showHomeSettings) {
-                if (streamingApps.isNotEmpty()) item {
-                    Column {
-                        SectionHeading("STREAMING")
-                        Spacer(Modifier.height(12.dp))
-                        LazyRow(Modifier.snapSection(0), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-                            items(streamingApps) { app -> AppCard(app, { onLaunchApp(app) }, Modifier.width(178.dp)) }
-                        }
-                    }
-                }
-                if (otherApps.isNotEmpty()) item {
-                    Column {
-                        SectionHeading("MORE APPS")
-                        Spacer(Modifier.height(12.dp))
-                        LazyRow(Modifier.snapSection(1), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-                            items(otherApps) { app -> AppCard(app, { onLaunchApp(app) }, Modifier.width(178.dp)) }
-                        }
-                    }
-                }
-            }
         }
         }
     }
+    }
+}
+
+/** Every app on the TV at once, a screenful at a time, with the streaming apps first. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun AppGrid(
+    streamingApps: List<InstalledTvApp>,
+    otherApps: List<InstalledTvApp>,
+    onLaunchApp: (InstalledTvApp) -> Unit,
+    onOptions: (InstalledTvApp) -> Unit,
+    modifier: Modifier,
+) {
+    val first = (streamingApps + otherApps).firstOrNull()?.packageName
+    val firstApp = remember { FocusRequester() }
+    LaunchedEffect(first != null) {
+        if (first != null) firstApp.requestWhenReady()
+    }
+    CompositionLocalProvider(LocalBringIntoViewSpec provides GridBringIntoView) {
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(5),
+            modifier = modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(18.dp),
+            verticalArrangement = Arrangement.spacedBy(20.dp),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(top = 4.dp, bottom = 60.dp),
+        ) {
+            listOf("STREAMING" to streamingApps, "MORE APPS" to otherApps).filter { it.second.isNotEmpty() }.forEachIndexed { index, (heading, apps) ->
+                item(key = heading, span = { GridItemSpan(maxLineSpan) }) {
+                    SectionHeading(heading, if (index == 0) "Hold OK on an app for more" else "")
+                }
+                gridItems(apps, key = { it.packageName }) { app ->
+                    AppCard(
+                        app,
+                        { onLaunchApp(app) },
+                        Modifier.then(if (app.packageName == first) Modifier.focusRequester(firstApp) else Modifier),
+                        onOptions = { onOptions(app) },
+                        height = 88.dp,
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -825,6 +883,13 @@ private fun RotatingHero(
             index = (index + 1) % slides.size
         }
     }
+    // Fetched while the one before is still showing, so each slide arrives with its picture.
+    val context = LocalContext.current.applicationContext
+    val pictureWidth = (1920 * LocalDensity.current.density / 2f).toInt().coerceAtMost(1920)
+    LaunchedEffect(slides, index) {
+        val next = slides.getOrNull((index + 1) % slides.size.coerceAtLeast(1))?.imageUri ?: return@LaunchedEffect
+        RemoteImages.load(context, largerArtworkUri(next) ?: next, pictureWidth) ?: RemoteImages.load(context, next, pictureWidth)
+    }
     val slide = slides.getOrNull(index.coerceIn(0, (slides.size - 1).coerceAtLeast(0)))
     shownTitle = slide?.title
     Box(
@@ -833,13 +898,11 @@ private fun RotatingHero(
         if (slide != null) Crossfade(targetState = slide, animationSpec = tween(700), label = "hero", modifier = Modifier.fillMaxSize()) { current ->
             Box(Modifier.fillMaxSize()) {
                 // Try a larger copy first; the app's own (often thumbnail) image is the fallback.
-                val large by rememberRemoteImage(largerArtworkUri(current.imageUri), maxDimension = 1920)
-                val original by rememberRemoteImage(current.imageUri, maxDimension = 1920)
-                val logo by rememberRemoteImage(current.logoUri, maxDimension = 320)
-                val image = large ?: original
-                if (image != null) {
+                val artwork by rememberRemoteImage(largerArtworkUri(current.imageUri) ?: current.imageUri, maxWidth = 1920, fallback = current.imageUri)
+                val logo by rememberRemoteImage(current.logoUri, maxWidth = 320)
+                if (artwork != null) {
                     Image(
-                        image,
+                        artwork!!,
                         null,
                         Modifier.fillMaxSize(),
                         contentScale = ContentScale.Crop,
@@ -923,9 +986,9 @@ private fun RotatingHero(
 }
 
 @Composable
-private fun FeaturedHero(channel: GuideChannel?, programme: Programme?, title: String, synopsis: String, guideStatus: String, onWatch: () -> Unit) {
+private fun FeaturedHero(channel: GuideChannel?, programme: Programme?, title: String, synopsis: String, onWatch: () -> Unit) {
     val image by rememberRemoteImage(programme?.imageUri)
-    val logo by rememberRemoteImage(channel?.logoUri, maxDimension = 320)
+    val logo by rememberRemoteImage(channel?.logoUri, maxWidth = 320)
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -991,21 +1054,26 @@ private fun FeaturedHero(channel: GuideChannel?, programme: Programme?, title: S
 }
 
 /**
- * One Home row (heading plus cards) with the standard side margins. When anything inside
- * gains focus the whole section, heading included, is scrolled fully into view.
+ * When something inside is highlighted, the page scrolls once to show all of this, not just the
+ * card. It used to scroll for the card and then again for the heading above it.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
+private fun Modifier.scrollsAsOne(): Modifier {
+    val size = remember { mutableStateOf(IntSize.Zero) }
+    val responder = remember {
+        object : BringIntoViewResponder {
+            override fun calculateRectForParent(localRect: Rect): Rect = Rect(Offset.Zero, size.value.toSize())
+            override suspend fun bringChildIntoView(localRect: () -> Rect?) = Unit
+        }
+    }
+    return onSizeChanged { size.value = it }.bringIntoViewResponder(responder)
+}
+
+/** One Home row (heading plus cards) with the standard side margins. */
+@Composable
 private fun HomeSection(content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
-    val requester = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
-    val scope = rememberCoroutineScope()
-    Column(
-        Modifier.fillMaxWidth()
-            .padding(horizontal = 50.dp)
-            .bringIntoViewRequester(requester)
-            .onFocusChanged { if (it.hasFocus) scope.launch { delay(60); requester.bringIntoView() } },
-        content = content,
-    )
+    Column(Modifier.fillMaxWidth().scrollsAsOne().padding(horizontal = 50.dp), content = content)
 }
 
 @Composable
@@ -1040,8 +1108,8 @@ private fun LauncherShelf(
 
 @Composable
 private fun ShelfCard(focusKey: String, item: LauncherShelfItem, onClick: () -> Unit, favourite: Boolean, onOptions: () -> Unit, onRecord: () -> Unit) {
-    val image by rememberRemoteImage(item.programme.imageUri, maxDimension = 480)
-    val logo by rememberRemoteImage(item.channel.logoUri, maxDimension = 320)
+    val image by rememberRemoteImage(item.programme.imageUri, maxWidth = 480)
+    val logo by rememberRemoteImage(item.channel.logoUri, maxWidth = 320)
     var focused by remember { mutableStateOf(false) }
     Column(
         modifier = Modifier
@@ -1066,21 +1134,6 @@ private fun ShelfCard(focusKey: String, item: LauncherShelfItem, onClick: () -> 
 }
 
 @Composable
-private fun WatchCard(channel: GuideChannel, programme: Programme?, onClick: () -> Unit) {
-    val image by rememberRemoteImage(programme?.imageUri, maxDimension = 480)
-    val logo by rememberRemoteImage(channel.logoUri, maxDimension = 320)
-    var focused by remember { mutableStateOf(false) }
-    Column(modifier = Modifier.width(220.dp).onFocusChanged { focused = it.isFocused }.clickable(onClick = onClick).focusable()) {
-        Box(Modifier.fillMaxWidth().height(124.dp).clip(RoundedCornerShape(6.dp)).background(Color(0xFF33256D)).border(3.dp, if (focused) LauncherFocus else Color.Transparent, RoundedCornerShape(6.dp))) {
-            if (image != null) Image(image!!, null, Modifier.fillMaxSize(), alignment = Alignment.TopCenter, contentScale = ContentScale.Crop)
-            else if (logo != null) Image(logo!!, null, Modifier.fillMaxSize().padding(28.dp), contentScale = ContentScale.Fit)
-            Text(channel.name, color = LauncherPaper, fontSize = 9.sp, fontWeight = FontWeight.Bold, modifier = Modifier.align(Alignment.TopStart).background(LauncherInk.copy(alpha = 0.75f)).padding(horizontal = 7.dp, vertical = 4.dp))
-        }
-        Text(programme?.title ?: "No listing", color = LauncherPaper, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
-    }
-}
-
-@Composable
 private fun BrowseTile(label: String, color: Color, onClick: () -> Unit, modifier: Modifier) {
     var focused by remember { mutableStateOf(false) }
     Box(modifier.height(76.dp).clip(RoundedCornerShape(6.dp)).background(Brush.linearGradient(listOf(color.copy(alpha = 0.75f), LauncherPanel))).border(3.dp, if (focused) LauncherFocus else Color.Transparent, RoundedCornerShape(6.dp)).onFocusChanged { focused = it.isFocused }.clickable(onClick = onClick).focusable().padding(15.dp)) {
@@ -1097,23 +1150,44 @@ private fun SectionHeading(title: String, subtitle: String = "") {
     }
 }
 
-/** Logo, main menu and clock: identical on Home and Apps so the menu never moves between them. */
+/** The pages in the main menu, in the order they appear. */
+enum class TopPage { HOME, APPS, GUIDE, FAVOURITES, SEARCH, SETTINGS }
+
+/**
+ * Logo, main menu and clock, the same on every page so the menu never moves. [extras] sit beside
+ * the clock. The Guide needs the room, so there it is [slim].
+ */
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
-private fun LauncherTopBar(selected: String, onHome: () -> Unit, onApps: () -> Unit, onGuide: () -> Unit, onFavourites: () -> Unit, onSettings: () -> Unit, homeRequester: FocusRequester? = null) {
+internal fun TopMenu(
+    page: TopPage,
+    onOpen: (TopPage) -> Unit,
+    selectedRequester: FocusRequester? = null,
+    slim: Boolean = false,
+    extras: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {},
+) {
+    val current = selectedRequester ?: remember { FocusRequester() }
     CompositionLocalProvider(LocalTextStyle provides LocalTextStyle.current.copy(shadow = TextOverArtwork)) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.fillMaxWidth().padding(start = 50.dp, end = 50.dp, top = 26.dp, bottom = 18.dp),
+            modifier = Modifier.fillMaxWidth()
+                .padding(start = 50.dp, end = 50.dp, top = if (slim) 14.dp else 26.dp, bottom = if (slim) 8.dp else 18.dp),
         ) {
             // Fixed-width slot so the menu stays in the same place whatever the logo's size.
             Box(Modifier.width(133.dp)) { LauncherBrand() }
-            Spacer(Modifier.width(34.dp))
-            LauncherNavItem("HOME", selected = selected == "HOME", modifier = homeRequester?.let { Modifier.focusRequester(it) } ?: Modifier, onClick = onHome)
-            LauncherNavItem("APPS", selected = selected == "APPS", onClick = onApps)
-            LauncherNavItem("GUIDE", selected = selected == "GUIDE", onClick = onGuide)
-            LauncherNavItem("FAVOURITES", selected = selected == "FAVOURITES", onClick = onFavourites)
-            LauncherNavItem("SETTINGS", selected = selected == "SETTINGS", badge = io.github.lozza.tellygrid.update.AppUpdater.availableUpdate != null, onClick = onSettings)
+            Spacer(Modifier.width(20.dp))
+            // Coming up to the menu lands on the page you're on, not whichever name is nearest.
+            Row(Modifier.focusProperties { enter = { if (it == FocusDirection.Up || it == FocusDirection.Down) current else FocusRequester.Default } }.focusGroup()) { TopPage.entries.forEach { item ->
+                LauncherNavItem(
+                    item.name,
+                    selected = item == page,
+                    modifier = if (item == page) Modifier.focusRequester(current) else Modifier,
+                    badge = item == TopPage.SETTINGS && io.github.lozza.tellygrid.update.AppUpdater.availableUpdate != null,
+                    onClick = { if (item != page) onOpen(item) },
+                )
+            } }
             Spacer(Modifier.weight(1f))
+            extras()
             LauncherClock()
         }
     }
@@ -1141,7 +1215,7 @@ private fun LauncherTab(label: String, selected: Boolean, onClick: () -> Unit, r
 @Composable
 private fun LauncherNavItem(label: String, selected: Boolean = false, modifier: Modifier = Modifier, focusKey: String = "menu:$label", badge: Boolean = false, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
-    Column(modifier = modifier.homeFocusKey(focusKey).padding(horizontal = 16.dp).onFocusChanged { focused = it.isFocused }.clickable(onClick = onClick).focusable()) {
+    Column(modifier = modifier.homeFocusKey(focusKey).padding(horizontal = 13.dp).onFocusChanged { focused = it.isFocused }.clickable(onClick = onClick).focusable()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(label, color = if (selected || focused) LauncherPaper else LauncherMuted, fontSize = 12.sp, fontWeight = if (selected || focused) FontWeight.Bold else FontWeight.Normal, modifier = Modifier.padding(vertical = 7.dp))
             // A new version is waiting in Settings.
@@ -1160,54 +1234,47 @@ private fun LauncherBrand() {
     )
 }
 
+/** An app's picture with its name underneath, as some are hard to tell apart without it. */
 @Composable
-private fun AppCard(app: InstalledTvApp, onLaunch: () -> Unit, modifier: Modifier) {
+private fun AppCard(app: InstalledTvApp, onLaunch: () -> Unit, modifier: Modifier, onOptions: (() -> Unit)? = null, height: androidx.compose.ui.unit.Dp = 100.dp) {
     var focused by remember { mutableStateOf(false) }
-    Box(
-        modifier = modifier.height(100.dp)
-            .clip(RoundedCornerShape(7.dp))
-            .background(LauncherPanel)
-            .border(3.dp, if (focused) LauncherFocus else Color.Transparent, RoundedCornerShape(7.dp))
+    Column(
+        modifier = modifier
             .onFocusChanged { focused = it.isFocused }
-            .clickable(onClick = onLaunch)
+            .showCardClicks(onLaunch, onOptions, null)
             .focusable(),
-        contentAlignment = Alignment.Center,
     ) {
-        AppIcon(app.packageName, size = 100.dp, preferBanner = true)
+        Box(
+            modifier = Modifier.fillMaxWidth().height(height)
+                .clip(RoundedCornerShape(7.dp))
+                .background(LauncherPanel)
+                .border(3.dp, if (focused) LauncherFocus else Color.Transparent, RoundedCornerShape(7.dp)),
+            contentAlignment = Alignment.Center,
+        ) {
+            AppIcon(app, height)
+        }
+        Text(
+            app.label,
+            color = if (focused) LauncherPaper else LauncherMuted,
+            fontSize = 12.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(top = 6.dp),
+        )
     }
 }
 
 @Composable
-private fun AppIcon(
-    packageName: String,
-    size: androidx.compose.ui.unit.Dp = 48.dp,
-    preferBanner: Boolean = false,
-) {
-    val context = LocalContext.current
-    val icon: Pair<ImageBitmap, Boolean>? = remember(packageName, preferBanner) {
-        runCatching {
-            val packageManager = context.packageManager
-            val banner = if (preferBanner) {
-                val leanbackActivity = packageManager.getLeanbackLaunchIntentForPackage(packageName)?.component
-                leanbackActivity?.let { component ->
-                    runCatching { packageManager.getActivityBanner(component) }.getOrNull()
-                } ?: packageManager.getApplicationBanner(packageName)
-            } else null
-            val drawable = banner ?: packageManager.getApplicationIcon(packageName)
-            if (banner != null) {
-                drawable.toBitmap(320, 180).asImageBitmap() to true
-            } else {
-                drawable.toBitmap(160, 160).asImageBitmap() to false
-            }
-        }.getOrNull()
+private fun AppIcon(app: InstalledTvApp, height: androidx.compose.ui.unit.Dp) {
+    val picture by AppIcons.remember(app.packageName)
+    picture?.let {
+        Image(
+            it.image,
+            app.label,
+            Modifier.fillMaxWidth().height(height).then(if (it.isBanner) Modifier else Modifier.padding(12.dp)),
+            contentScale = if (it.isBanner) ContentScale.Crop else ContentScale.Fit,
+        )
     }
-    val imageModifier = if (preferBanner) {
-        Modifier.fillMaxWidth().height(size)
-    } else {
-        Modifier.size(size)
-    }
-    if (icon != null) Image(icon.first, packageName, imageModifier, contentScale = if (icon.second) ContentScale.Crop else ContentScale.Fit)
-    else Box(Modifier.size(size).clip(RoundedCornerShape(10.dp)).background(LauncherQuiet), contentAlignment = Alignment.Center) { Text("APP", color = LauncherMuted, fontSize = 9.sp, fontWeight = FontWeight.Black) }
 }
 
 @Composable
@@ -1276,6 +1343,39 @@ private fun RecordDot(modifier: Modifier = Modifier) {
     )
 }
 
+/** A box of choices over the page, for whatever OK was held on. */
+@Composable
+private fun ActionsDialog(
+    title: String,
+    onDismiss: () -> Unit,
+    label: String? = null,
+    message: String? = null,
+    buttons: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit,
+) {
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Column(
+            Modifier
+                .widthIn(min = 520.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .background(LauncherPanel)
+                .border(1.dp, LauncherQuiet, RoundedCornerShape(8.dp))
+                .padding(28.dp),
+        ) {
+            label?.let {
+                Text(it.uppercase(), color = LauncherMuted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp, maxLines = 1)
+                Spacer(Modifier.height(6.dp))
+            }
+            Text(title, color = LauncherPaper, fontSize = 24.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 640.dp))
+            message?.let {
+                Spacer(Modifier.height(8.dp))
+                Text(it, color = LauncherMuted, fontSize = 12.sp)
+            }
+            Spacer(Modifier.height(22.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), content = buttons)
+        }
+    }
+}
+
 /** Virgin/Sky-style options for one show: watch it now, or save it to Favourites. */
 @Composable
 private fun FavouriteActionsDialog(
@@ -1284,38 +1384,21 @@ private fun FavouriteActionsDialog(
     onToggle: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Column(
-            Modifier
-                .width(520.dp)
-                .clip(RoundedCornerShape(8.dp))
-                .background(LauncherPanel)
-                .border(1.dp, LauncherQuiet, RoundedCornerShape(8.dp))
-                .padding(28.dp),
-        ) {
-            action.show.subtitle?.let {
-                Text(it.uppercase(), color = LauncherMuted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp, maxLines = 1)
-                Spacer(Modifier.height(6.dp))
-            }
-            Text(action.show.title, color = LauncherPaper, fontSize = 24.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Spacer(Modifier.height(8.dp))
-            Text(
-                if (isFavourite) "Saved in Favourites." else "Add it to Favourites to find it again from the top menu.",
-                color = LauncherMuted, fontSize = 12.sp,
-            )
-            Spacer(Modifier.height(22.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                DialogButton(if (isFavourite) "REMOVE FROM FAVOURITES" else "ADD TO FAVOURITES", recordDot = !isFavourite, initialFocus = true) {
-                    onToggle()
-                    onDismiss()
-                }
-                DialogButton("WATCH NOW") {
-                    onDismiss()
-                    action.onWatch()
-                }
-                DialogButton("CANCEL", onClick = onDismiss)
-            }
+    ActionsDialog(
+        title = action.show.title,
+        onDismiss = onDismiss,
+        label = action.show.subtitle,
+        message = if (isFavourite) "Saved in Favourites." else "Add it to Favourites to find it again from the top menu.",
+    ) {
+        DialogButton(if (isFavourite) "REMOVE FROM FAVOURITES" else "ADD TO FAVOURITES", recordDot = !isFavourite, initialFocus = true) {
+            onToggle()
+            onDismiss()
         }
+        DialogButton("WATCH NOW") {
+            onDismiss()
+            action.onWatch()
+        }
+        DialogButton("CANCEL", onClick = onDismiss)
     }
 }
 
@@ -1345,7 +1428,26 @@ private fun DialogButton(label: String, recordDot: Boolean = false, initialFocus
     }
 }
 
-/** The Favourites tab: every show saved with the record option, newest first. */
+@Composable
+private fun ReminderCard(reminder: GuideReminder, time: String, onClick: () -> Unit, modifier: Modifier) {
+    var focused by remember { mutableStateOf(false) }
+    Column(
+        modifier.fillMaxWidth().height(84.dp)
+            .clip(RoundedCornerShape(6.dp))
+            .background(if (focused) LauncherFocus else LauncherQuiet)
+            .onFocusChanged { focused = it.isFocused }
+            .clickable(onClick = onClick)
+            .focusable()
+            .padding(horizontal = 14.dp, vertical = 11.dp),
+        verticalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Text(reminder.programmeTitle.ifBlank { "Programme" }, color = LauncherPaper, fontSize = 14.sp, lineHeight = 17.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(listOf(time, reminder.channelName).filter(String::isNotBlank).joinToString("  ·  "), color = if (focused) LauncherPaper else LauncherMuted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** The Favourites tab: reminders that are still to come, then every saved show, newest first. */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun LauncherFavouritesScreen(
     favourites: List<FavouriteShow>,
@@ -1354,13 +1456,28 @@ fun LauncherFavouritesScreen(
     status: String?,
     onOpenFavourite: (FavouriteShow) -> Unit,
     onRemoveFavourite: (FavouriteShow) -> Unit,
-    onOpenHome: () -> Unit,
-    onOpenApps: () -> Unit,
-    onOpenGuide: () -> Unit,
-    onOpenSettings: () -> Unit,
+    reminders: Set<GuideReminder>,
+    onCancelReminder: (GuideReminder) -> Unit,
+    onShowInGuide: (GuideReminder) -> Unit,
+    onOpenPage: (TopPage) -> Unit,
 ) {
-    BackHandler(onBack = onOpenHome)
     val now by rememberCurrentMinute()
+    val upcoming = remember(reminders, now) {
+        reminders.filter { it.startsAtEpochMillis > now.toEpochMilli() }.sortedBy { it.startsAtEpochMillis }
+    }
+    var openReminder by remember { mutableStateOf<GuideReminder?>(null) }
+    openReminder?.let { reminder ->
+        ActionsDialog(
+            title = reminder.programmeTitle.ifBlank { "Reminder" },
+            onDismiss = { openReminder = null },
+            label = reminder.channelName,
+            message = "${dayAndTime(Instant.ofEpochMilli(reminder.startsAtEpochMillis), now)}. You'll get a message on screen just before it starts.",
+        ) {
+            DialogButton("SHOW IN GUIDE", initialFocus = true) { openReminder = null; onShowInGuide(reminder) }
+            DialogButton("CANCEL REMINDER") { openReminder = null; onCancelReminder(reminder) }
+            DialogButton("BACK") { openReminder = null }
+        }
+    }
     val appsByPackage = remember(installedApps) { installedApps.associateBy { it.packageName } }
     var favouriteAction by remember { mutableStateOf<FavouriteAction?>(null) }
     favouriteAction?.let { action ->
@@ -1372,15 +1489,13 @@ fun LauncherFavouritesScreen(
         )
     }
     val firstCard = remember { FocusRequester() }
-    LaunchedEffect(favourites.isNotEmpty()) {
-        if (favourites.isNotEmpty()) { delay(150); runCatching { firstCard.requestFocus() } }
-    }
+    val nothingSaved = favourites.isEmpty() && upcoming.isEmpty()
+    val menu = remember { FocusRequester() }
+    LaunchedEffect(nothingSaved) { (if (nothingSaved) menu else firstCard).requestWhenReady() }
     Column(modifier = Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(LauncherInk, Color(0xFF21162E))))) {
-        LauncherTopBar(selected = "FAVOURITES", onHome = onOpenHome, onApps = onOpenApps, onGuide = onOpenGuide, onFavourites = {}, onSettings = onOpenSettings)
+        TopMenu(TopPage.FAVOURITES, onOpenPage, selectedRequester = menu)
         Column(Modifier.weight(1f).padding(horizontal = 50.dp)) {
-            SectionHeading("FAVOURITES", "Hold OK on any show on Home or in the Guide to add it here")
-            Spacer(Modifier.height(16.dp))
-            if (favourites.isEmpty()) {
+            if (nothingSaved) {
                 Column(Modifier.padding(top = 40.dp).fillMaxWidth(0.7f)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         RecordDot()
@@ -1390,19 +1505,33 @@ fun LauncherFavouritesScreen(
                     Spacer(Modifier.height(10.dp))
                     Text(
                         "Spotted something you want to watch, or a show you love? Hold OK on it (or press Record on your remote) " +
-                            "on Home or in the TV Guide, then choose Add to Favourites. It will appear here with a red record dot.",
+                            "on Home or in the Guide, then pick Add to Favourites. You'll find it here, along with any reminders you set.",
                         color = LauncherMuted, fontSize = 14.sp, lineHeight = 20.sp,
                     )
                 }
             } else {
-                LazyVerticalGrid(
+                CompositionLocalProvider(LocalBringIntoViewSpec provides GridBringIntoView) { LazyVerticalGrid(
                     columns = GridCells.Fixed(4),
                     modifier = Modifier.weight(1f).fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(18.dp),
                     verticalArrangement = Arrangement.spacedBy(24.dp),
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(top = 4.dp, bottom = 60.dp),
                 ) {
-                    itemsIndexed(favourites, key = { _, show -> show.key }) { index, show ->
+                    if (upcoming.isNotEmpty()) {
+                        item(key = "reminders", span = { GridItemSpan(maxLineSpan) }) { SectionHeading("REMINDERS") }
+                        gridItemsIndexed(upcoming, key = { _, it -> "${it.channelId}|${it.programmeId}|${it.startsAtEpochMillis}" }) { index, reminder ->
+                            ReminderCard(
+                                reminder,
+                                dayAndTime(Instant.ofEpochMilli(reminder.startsAtEpochMillis), now),
+                                onClick = { openReminder = reminder },
+                                modifier = if (index == 0) Modifier.focusRequester(firstCard) else Modifier,
+                            )
+                        }
+                    }
+                    if (favourites.isNotEmpty()) item(key = "favourites", span = { GridItemSpan(maxLineSpan) }) {
+                        SectionHeading("SHOWS", "Hold OK on any show on Home or in the Guide to add it here")
+                    }
+                    gridItemsIndexed(favourites, key = { _, show -> show.key }) { index, show ->
                         val airing = remember(show, guideChannels, now) { show.nextAiring(guideChannels, now) }
                         val app = show.packageName?.let(appsByPackage::get)
                         val badge = when (show.source) {
@@ -1427,12 +1556,12 @@ fun LauncherFavouritesScreen(
                             onClick = { onOpenFavourite(show) },
                             favourite = true,
                             onOptions = { favouriteAction = FavouriteAction(show) { onOpenFavourite(show) } },
-                            modifier = Modifier.fillMaxWidth().then(if (index == 0) Modifier.focusRequester(firstCard) else Modifier),
+                            modifier = Modifier.fillMaxWidth().then(if (index == 0 && upcoming.isEmpty()) Modifier.focusRequester(firstCard) else Modifier),
                             liveBadge = airing?.onNow == true,
                             captionColor = if (airing?.onNow == true) LauncherPaper else LauncherMuted,
                         )
                     }
-                }
+                } }
             }
             if (!status.isNullOrBlank()) {
                 Text(status, color = LauncherMuted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(vertical = 14.dp))

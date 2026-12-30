@@ -79,7 +79,7 @@ fun HomeOverrideSetupScreen(
                 )
                 Spacer(Modifier.height(18.dp))
                 Text(
-                    "QUICK SETUP",
+                    "ONE MORE THING",
                     color = ScreenAccent,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
@@ -199,7 +199,7 @@ private fun SetupStep(number: Int, text: String) {
 }
 
 @Composable
-private fun SetupButton(label: String, onClick: () -> Unit, primary: Boolean) {
+internal fun SetupButton(label: String, onClick: () -> Unit, primary: Boolean) {
     var focused by remember { mutableStateOf(false) }
     val focusRequester = remember { FocusRequester() }
     if (primary) LaunchedEffect(Unit) { runCatching { focusRequester.requestFocus() } }

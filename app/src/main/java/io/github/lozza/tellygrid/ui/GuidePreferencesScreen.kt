@@ -45,6 +45,7 @@ fun GuidePreferencesScreen(
     channels: List<GuideChannel>,
     settings: GuideSettings,
     onDensityChanged: (GuideDensity) -> Unit,
+    onShowAllChannelsChanged: (Boolean) -> Unit,
     onToggleHidden: (String) -> Unit,
     onOrderChanged: (List<String>) -> Unit,
     onResetOrder: () -> Unit,
@@ -81,13 +82,21 @@ fun GuidePreferencesScreen(
                 PreferenceRow(
                     title = ROW_SIZE,
                     rowFocus = rowFocus,
-                    detail = if (settings.density == GuideDensity.COMFORTABLE) "Normal" else "Small, to fit more channels on screen",
+                    detail = if (settings.density == GuideDensity.COMFORTABLE) "Normal, with 7 channels on screen" else "Small, with 9 channels on screen",
                     action = "CHANGE",
                     onClick = {
                         onDensityChanged(
                             if (settings.density == GuideDensity.COMFORTABLE) GuideDensity.COMPACT else GuideDensity.COMFORTABLE,
                         )
                     },
+                )
+            }
+            item {
+                PreferenceRow(
+                    title = "Channels to show",
+                    detail = if (settings.showAllChannels) "All of them, even if you haven't got the app" else "Only the ones this TV can open",
+                    action = "CHANGE",
+                    onClick = { onShowAllChannelsChanged(!settings.showAllChannels) },
                 )
             }
             item {

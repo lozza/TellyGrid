@@ -1,15 +1,12 @@
 package io.github.lozza.tellygrid.ui
 
-import io.github.lozza.tellygrid.R
-import androidx.compose.ui.res.painterResource
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -24,805 +21,589 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.produceState
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.focus.focusProperties
-import androidx.compose.ui.input.key.onKeyEvent
-import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.type
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.lozza.tellygrid.data.GuideChannel
+import io.github.lozza.tellygrid.data.GuideCursor
 import io.github.lozza.tellygrid.data.GuideDensity
-import io.github.lozza.tellygrid.data.favouriteKeyForGuide
 import io.github.lozza.tellygrid.data.GuideFilter
-import io.github.lozza.tellygrid.data.GuideSettings
+import io.github.lozza.tellygrid.data.GuideMoves
+import io.github.lozza.tellygrid.data.GuidePosition
 import io.github.lozza.tellygrid.data.GuideReminder
-import io.github.lozza.tellygrid.data.timelineStartForGuideDate
-import io.github.lozza.tellygrid.data.guideStripDates
-import io.github.lozza.tellygrid.data.isGuideWindowOver
-import io.github.lozza.tellygrid.data.isListed
-import io.github.lozza.tellygrid.data.opensDetailsAt
-import io.github.lozza.tellygrid.data.sameProgramme
-import io.github.lozza.tellygrid.data.stepLater
+import io.github.lozza.tellygrid.data.GuideSettings
 import io.github.lozza.tellygrid.data.PlaybackTarget
 import io.github.lozza.tellygrid.data.Programme
+import io.github.lozza.tellygrid.data.channelIndexForNumber
+import io.github.lozza.tellygrid.data.favouriteKeyForGuide
+import io.github.lozza.tellygrid.data.guideStripDates
+import io.github.lozza.tellygrid.data.halfHourOf
+import io.github.lozza.tellygrid.data.isListed
+import io.github.lozza.tellygrid.data.isOnAt
+import io.github.lozza.tellygrid.data.opensDetailsAt
+import io.github.lozza.tellygrid.data.timelineStartForGuideDate
 import kotlinx.coroutines.delay
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
-import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 
 private val Ink = Color(0xFF21162E)
 private val InkRaised = Color(0xFF422E4E)
+private val InkGone = Color(0xFF35253F)
 private val InkQuiet = Color(0xFF18131F)
 private val Paper = Color(0xFFF7F3FF)
 private val Muted = Color(0xFFB4A9CC)
 private val Signal = Color(0xFFA88CFF)
 private val FocusRed = Color(0xFFFF365B)
+private val FocusGone = Color(0xFFD92A4C)
 private val Live = Color(0xFFFFB52E)
-private val stationWidth = 200.dp
-private const val windowMinutes = 120L
 private val RecordDotRed = Color(0xFFE8173A)
+private val TileShape = RoundedCornerShape(3.dp)
+private val stationWidth = 200.dp
+private val rowGap = 3.dp
+private val windowLength: Duration = Duration.ofHours(2)
 private val zone: ZoneId = ZoneId.systemDefault()
 private val timeFormatter = DateTimeFormatter.ofPattern("HH:mm").withZone(zone)
-private val dateFormatter = DateTimeFormatter.ofPattern("EEE d MMM").withZone(zone)
+private val dayFormatter = DateTimeFormatter.ofPattern("EEE d")
 
 @Composable
 fun GuideScreen(
     channels: List<GuideChannel>,
     loading: Boolean,
+    /** Only when something needs saying. */
     status: String?,
     onProgrammeSelected: (GuideChannel, Programme) -> Unit,
-    onOpenHome: () -> Unit,
-    onOpenSetup: () -> Unit,
-    onOpenSearch: () -> Unit,
+    onOpenPage: (TopPage) -> Unit,
     refreshing: Boolean,
     onRefresh: () -> Unit,
     settings: GuideSettings,
     onOpenFilter: () -> Unit,
     onClearFilters: () -> Unit,
-    onTimelineChanged: (Long) -> Unit,
-    onSelectionChanged: (String?, String?) -> Unit,
+    position: GuidePosition,
+    onMoved: (channelId: String?, programmeId: String?, windowStartEpochMillis: Long) -> Unit,
     onProgrammeDetails: (GuideChannel, Programme) -> Unit,
-    onOpenFavourites: () -> Unit = {},
     favouriteShowKeys: Set<String> = emptySet(),
     onToggleFavouriteShow: (GuideChannel, Programme) -> Unit = { _, _ -> },
 ) {
-    val now by produceState(initialValue = Instant.now()) {
-        while (true) {
-            value = Instant.now()
-            delay(30_000)
-        }
+    val now by rememberCurrentMinute()
+    val moves = remember(channels, now) { GuideMoves(channels, now, windowLength) }
+    var moved by remember(position) {
+        val start = position.windowStartEpochMillis?.let(Instant::ofEpochMilli) ?: halfHourOf(now)
+        mutableStateOf(GuideCursor(start, position.channelId, position.programmeId, aim = maxOf(start, now)))
     }
-    var windowStartEpochMillis by rememberSaveable {
-        mutableLongStateOf(settings.timelineStartEpochMillis ?: now.floorToHalfHour().toEpochMilli())
-    }
-    LaunchedEffect(settings.timelineStartEpochMillis) {
-        windowStartEpochMillis = settings.timelineStartEpochMillis
-            ?: now.floorToHalfHour().toEpochMilli()
-    }
-    val windowStart = Instant.ofEpochMilli(windowStartEpochMillis)
-    val windowEnd = remember(windowStart) { windowStart.plus(Duration.ofMinutes(windowMinutes)) }
-    val today = now.atZone(zone).toLocalDate()
-    val availableDates = remember(today, channels) { guideStripDates(today, channels, zone) }
-    val firstChannel = channels.firstOrNull { it.id == settings.selectedChannelId } ?: channels.firstOrNull()
-    val firstProgramme = firstChannel?.programmes?.firstOrNull {
-        it.id == settings.selectedProgrammeId && it.endsAt > windowStart && it.startsAt < windowEnd
-    }
-        ?: firstChannel?.programmes?.firstOrNull { it.endsAt > windowStart }
-        ?: firstChannel?.programmes?.firstOrNull()
-    var selectedChannel by remember(channels) { mutableStateOf(firstChannel) }
-    var selectedProgramme by remember(channels) { mutableStateOf(firstProgramme) }
-    val startingSoonReminder = remember(channels, settings.reminders, now) {
-        channels.asSequence()
-            .flatMap { channel -> channel.programmes.asSequence().map { channel to it } }
-            .filter { (_, programme) ->
-                programme.startsAt > now && programme.startsAt <= now.plus(Duration.ofMinutes(30))
-            }
-            .firstOrNull { (channel, programme) ->
-                settings.reminders.any { it.sameProgramme(GuideReminder.forProgramme(channel, programme)) }
-            }
-    }
-    val gridFocus = remember { FocusRequester() }
-    val gridListState = rememberLazyListState()
-    var initialFocusRequested by rememberSaveable { mutableStateOf(false) }
-    var focusGeneration by rememberSaveable { mutableIntStateOf(0) }
-    val rowHeight = if (settings.density == GuideDensity.COMPACT) 42.dp else 50.dp
-    var navigationAnchor by remember { mutableStateOf(firstProgramme?.startsAt ?: now) }
-    var verticalMovePending by remember { mutableStateOf(false) }
-
-    fun setSelected(channel: GuideChannel, programme: Programme?) {
-        selectedChannel = channel
-        selectedProgramme = programme
-    }
-
-    fun moveVertical(fromIndex: Int, direction: Int): Boolean {
-        val nextChannel = channels.getOrNull(fromIndex + direction) ?: return false
-        val available = nextChannel.programmes.filter { it.endsAt > windowStart && it.startsAt < windowEnd }
-        val nextProgramme = available.firstOrNull { it.startsAt <= navigationAnchor && navigationAnchor < it.endsAt }
-            ?: available.minByOrNull { kotlin.math.abs(Duration.between(navigationAnchor, it.startsAt).toMillis()) }
-        verticalMovePending = true
-        setSelected(nextChannel, nextProgramme)
-        onSelectionChanged(nextChannel.id, nextProgramme?.id)
-        focusGeneration++
+    // Worked out again as channels arrive and time passes, so it always points at something real.
+    val cursor = remember(moves, moved) { moves.settle(moved) }
+    val channel = moves.channel(cursor)
+    val programme = moves.programme(cursor)
+    fun go(to: GuideCursor?): Boolean {
+        if (to == null) return false
+        moved = to
+        onMoved(to.channelId, to.programmeId, to.windowStart.toEpochMilli())
         return true
     }
 
-    fun moveEarlier() {
-        val next = windowStart.minus(Duration.ofMinutes(30)).floorToHalfHour()
-        windowStartEpochMillis = next.toEpochMilli()
-        onTimelineChanged(windowStartEpochMillis)
-        restoreGridSelection(channels, selectedChannel?.id, next, ::setSelected, onSelectionChanged)
-        focusGeneration++
+    val today = now.atZone(zone).toLocalDate()
+    val dates = remember(today, channels) { guideStripDates(today, channels, zone) }
+    val startingSoon = remember(settings.reminders, now) {
+        val from = now.toEpochMilli()
+        settings.reminders.filter { it.startsAtEpochMillis in (from + 1)..(from + 30 * 60_000) }.minByOrNull { it.startsAtEpochMillis }
     }
 
-    fun moveLater(channel: GuideChannel, programme: Programme) {
-        val step = stepLater(channel.programmes, programme, windowStart, Duration.ofMinutes(windowMinutes))
-        windowStartEpochMillis = step.windowStart.toEpochMilli()
-        onTimelineChanged(windowStartEpochMillis)
-        setSelected(channel, step.programme)
-        onSelectionChanged(channel.id, step.programme?.id)
-        focusGeneration++
-    }
+    val gridFocus = remember { FocusRequester() }
+    val dayFocus = remember { FocusRequester() }
+    val menuFocus = remember { FocusRequester() }
+    var gridFocused by remember { mutableStateOf(false) }
+    var firstRow by remember(position) { mutableIntStateOf(position.firstRow ?: (moves.channelIndex(cursor) - 1).coerceAtLeast(0)) }
+    DisposableEffect(position) { onDispose { position.firstRow = firstRow } }
+    val rows = if (settings.density == GuideDensity.COMPACT) 9 else 7
+    val selectedIndex = moves.channelIndex(cursor)
+    // Scrolls by whole channels, keeping one more in view beyond the highlighted one.
+    val topRow = when {
+        selectedIndex <= firstRow -> selectedIndex - 1
+        selectedIndex >= firstRow + rows - 1 -> selectedIndex - rows + 2
+        else -> firstRow
+    }.coerceIn(0, (channels.size - rows).coerceAtLeast(0))
+    SideEffect { firstRow = topRow }
+    LaunchedEffect(Unit) { gridFocus.requestWhenReady() }
 
-    fun jumpToNow() {
-        val next = now.floorToHalfHour()
-        windowStartEpochMillis = next.toEpochMilli()
-        onTimelineChanged(windowStartEpochMillis)
-        restoreGridSelection(channels, selectedChannel?.id, next, ::setSelected, onSelectionChanged)
-        focusGeneration++
+    // Digits typed on the remote, acted on after a moment's pause like any TV.
+    var typed by remember { mutableStateOf("") }
+    fun goToTyped() {
+        typed.toIntOrNull()?.let { channelIndexForNumber(channels, it) }?.let { go(moves.toChannel(cursor, it).copy(onChannelName = false)) }
+        typed = ""
     }
-
-    fun jumpToDate(date: LocalDate) {
-        val next = timelineStartForGuideDate(date, zone)
-        windowStartEpochMillis = next.toEpochMilli()
-        onTimelineChanged(windowStartEpochMillis)
-        restoreGridSelection(channels, selectedChannel?.id, next, ::setSelected, onSelectionChanged)
-        focusGeneration++
-    }
-
-    // The guide remembers its last position, and the launcher can stay running for days.
-    // Don't stay on a time that has passed when the guide opens, the day changes or fresh
-    // listings arrive, as those no longer include programmes that have ended.
-    // This is local only: saving it could overwrite a search result that is just opening.
-    LaunchedEffect(today, channels) {
-        val current = Instant.now()
-        if (isGuideWindowOver(Instant.ofEpochMilli(windowStartEpochMillis), Duration.ofMinutes(windowMinutes), current)) {
-            val next = current.floorToHalfHour()
-            windowStartEpochMillis = next.toEpochMilli()
-            restoreGridSelection(channels, selectedChannel?.id, next, ::setSelected) { _, _ -> }
-            focusGeneration++
+    // Lambdas, not ::references: Compose takes two references to the same function as equal, and
+    // would hold on to the first, with the cursor as it was back then.
+    val currentGoToTyped by rememberUpdatedState { goToTyped() }
+    LaunchedEffect(typed) {
+        if (typed.isNotEmpty()) {
+            delay(1_300)
+            currentGoToTyped()
         }
     }
 
-    LaunchedEffect(channels.isNotEmpty(), focusGeneration) {
-        if (channels.isNotEmpty()) {
-            // Some TV launchers grant window focus noticeably later than phones.
-            delay(if (initialFocusRequested) 16 else 450)
-            // The guide list is lazy: the selected tile (which owns gridFocus) only exists
-            // while its row is composed, so bring the selected channel's row on screen first.
-            val selectedIndex = channels.indexOfFirst { it.id == selectedChannel?.id }
-            if (selectedIndex >= 0 && gridListState.layoutInfo.visibleItemsInfo.none { it.index == selectedIndex }) {
-                runCatching { gridListState.scrollToItem(selectedIndex) }
-                delay(16)
-            }
-            runCatching { gridFocus.requestFocus() }
-            initialFocusRequested = true
+    fun openSelected() {
+        when {
+            typed.isNotEmpty() -> goToTyped()
+            channel == null -> onClearFilters()
+            programme == null -> Unit
+            cursor.onChannelName -> onProgrammeDetails(channel, programme)
+            else -> onProgrammeSelected(channel, programme)
         }
     }
+    fun openDetails() {
+        if (channel != null && programme != null) onProgrammeDetails(channel, programme)
+    }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    listOf(Color(0xFF21162E), Color(0xFF32223E), Color(0xFF21162E)),
-                ),
-            )
-            .onPreviewKeyEvent { event ->
-                if (
-                    event.type == KeyEventType.KeyUp &&
-                    event.key == androidx.compose.ui.input.key.Key.Info &&
-                    selectedChannel != null &&
-                    selectedProgramme != null
-                ) {
-                    onProgrammeDetails(selectedChannel!!, selectedProgramme!!)
-                    true
-                } else if (
-                    // The remote's Record button saves the selected show to Favourites, like Sky/Virgin.
-                    event.type == KeyEventType.KeyUp &&
-                    event.key == androidx.compose.ui.input.key.Key.MediaRecord &&
-                    selectedChannel != null &&
-                    selectedProgramme != null
-                ) {
-                    onToggleFavouriteShow(selectedChannel!!, selectedProgramme!!)
-                    true
-                } else {
-                    false
-                }
+    fun onGridKey(event: KeyEvent): Boolean {
+        if (event.type == KeyEventType.KeyUp) {
+            when (event.key) {
+                Key.Info, Key.Menu -> openDetails()
+                // The remote's Record button saves the selected show to Favourites, like Sky/Virgin.
+                Key.MediaRecord -> if (channel != null && programme != null) onToggleFavouriteShow(channel, programme)
+                else -> return false
             }
-            .padding(horizontal = 28.dp, vertical = 12.dp),
-    ) {
-        GuideHeader(
-            channel = selectedChannel,
-            programme = selectedProgramme,
-            status = status,
-            startingSoonReminder = startingSoonReminder,
-            now = now,
-            onOpenSetup = onOpenSetup,
-            onOpenHome = onOpenHome,
-            onOpenFavourites = onOpenFavourites,
-            onOpenSearch = onOpenSearch,
-            refreshing = refreshing,
-            onRefresh = onRefresh,
-            filterLabel = settings.headerFilterLabel,
-            onOpenFilter = onOpenFilter,
-        )
-        Spacer(Modifier.height(8.dp))
-        GuideDateStrip(
-            dates = availableDates,
-            selectedDate = windowStart.atZone(zone).toLocalDate(),
-            today = today,
-            onMoveDown = {
-                // If the selected tile is on screen, focus it straight away. If it has
-                // scrolled out of the lazy list, scroll back to it and focus it next frame.
-                if (runCatching { gridFocus.requestFocus() }.isFailure) focusGeneration++
-                true
-            },
-            onDateSelected = { date ->
-                if (date == today) jumpToNow() else jumpToDate(date)
-            },
-        )
-        Spacer(Modifier.height(8.dp))
-        TimelineHeader(windowStart = windowStart, now = now)
-        Spacer(Modifier.height(4.dp))
-        if (loading) {
-            Text("LOADING THE TV GUIDE…", color = Muted, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(24.dp))
-        } else if (channels.isEmpty()) {
-            Column(Modifier.padding(24.dp)) {
-                Text(
-                    text = "NO CHANNELS MATCH THIS FILTER",
-                    color = Muted,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold,
+            return true
+        }
+        if (event.type != KeyEventType.KeyDown) return false
+        event.typedDigit?.let { digit ->
+            typed = (typed + digit).takeLast(4).trimStart('0')
+            return true
+        }
+        when (event.key) {
+            Key.DirectionRight -> go(moves.later(cursor))
+            Key.DirectionLeft -> go(moves.earlier(cursor))
+            Key.DirectionDown -> go(moves.vertical(cursor, 1))
+            Key.DirectionUp -> if (!go(moves.vertical(cursor, -1))) runCatching { dayFocus.requestFocus() }
+            Key.ChannelUp, Key.PageUp -> go(moves.vertical(cursor, -(rows - 1)))
+            Key.ChannelDown, Key.PageDown -> go(moves.vertical(cursor, rows - 1))
+            Key.MediaFastForward -> go(moves.toTime(cursor, cursor.windowStart.plus(windowLength)))
+            Key.MediaRewind -> go(moves.toTime(cursor, cursor.windowStart.minus(windowLength)))
+            else -> return false
+        }
+        // Handled even when there is nowhere to go, or the highlight would jump somewhere else.
+        return true
+    }
+
+    Column(Modifier.fillMaxSize().background(ScreenBackgroundDark)) {
+        Box(Modifier.onDown { runCatching { dayFocus.requestFocus() }.isSuccess }) {
+            TopMenu(TopPage.GUIDE, onOpenPage, selectedRequester = menuFocus, slim = true) {
+                GuideButton(settings.headerFilterLabel, onOpenFilter)
+                Spacer(Modifier.width(8.dp))
+                RefreshButton(refreshing, onRefresh)
+                Spacer(Modifier.width(16.dp))
+            }
+        }
+        Column(Modifier.weight(1f).padding(start = 28.dp, end = 28.dp, bottom = 14.dp)) {
+            ProgrammePanel(channel, programme, cursor.onChannelName, status, startingSoon, now)
+            Spacer(Modifier.height(8.dp))
+            Row(Modifier.fillMaxWidth().height(28.dp)) {
+                DayChips(
+                    dates = dates,
+                    selected = cursor.windowStart.atZone(zone).toLocalDate(),
+                    today = today,
+                    focus = dayFocus,
+                    onUp = { runCatching { menuFocus.requestFocus() }.isSuccess },
+                    onDown = { runCatching { gridFocus.requestFocus() }.isSuccess },
+                    onSelected = { date ->
+                        go(moves.toTime(cursor, if (date == today) now else timelineStartForGuideDate(date, zone)))
+                        runCatching { gridFocus.requestFocus() }
+                    },
                 )
-                Spacer(Modifier.height(12.dp))
-                HeaderButton(text = "CLEAR FILTER", onClick = onClearFilters)
+                TimeLabels(cursor.windowStart, now)
             }
-        } else {
-            LazyColumn(
-                state = gridListState,
-                verticalArrangement = Arrangement.spacedBy(3.dp),
+            Spacer(Modifier.height(4.dp))
+            // One thing to highlight, not hundreds: the grid works out where each press goes and
+            // draws it, so there is no hunting for the nearest tile and nothing to get lost.
+            BoxWithConstraints(
+                Modifier
+                    .fillMaxSize()
+                    .focusRequester(gridFocus)
+                    .onFocusChanged { gridFocused = it.isFocused }
+                    .dpadOkPress({ openSelected() }, { openDetails() })
+                    .onKeyEvent { onGridKey(it) }
+                    .focusable()
+                    .semantics {
+                        liveRegion = LiveRegionMode.Polite
+                        contentDescription = listOfNotNull(
+                            channel?.name,
+                            programme?.title,
+                            programme?.takeIf { it.hasTimes }?.let { timeFormatter.format(it.startsAt) },
+                        ).joinToString(", ").ifEmpty { "TV guide" }
+                    },
             ) {
-                itemsIndexed(channels, key = { _, channel -> channel.id }) { channelIndex, channel ->
-                    ChannelTimelineRow(
-                        channel = channel,
-                        windowStart = windowStart,
-                        windowEnd = windowEnd,
-                        now = now,
-                        rowHeight = rowHeight,
-                        selectedChannelId = selectedChannel?.id,
-                        selectedProgrammeId = selectedProgramme?.id,
-                        gridFocus = gridFocus,
-                        fallbackFocus = channelIndex == 0,
-                        onMoveVertical = { direction -> moveVertical(channelIndex, direction) },
-                        onMoveEarlier = ::moveEarlier,
-                        onMoveLater = { programme -> moveLater(channel, programme) },
-                        onFocused = { programme ->
-                            setSelected(channel, programme)
-                            if (verticalMovePending) verticalMovePending = false
-                            else navigationAnchor = programme.startsAt.plus(Duration.between(programme.startsAt, programme.endsAt).dividedBy(2))
-                            onSelectionChanged(channel.id, programme.id)
-                        },
-                        onClick = { programme -> onProgrammeSelected(channel, programme) },
-                        onDetails = { programme -> onProgrammeDetails(channel, programme) },
-                        favouriteShowKeys = favouriteShowKeys,
-                    )
+                when {
+                    loading -> GridMessage("Loading the TV guide…", null)
+                    channels.isEmpty() -> GridMessage("No channels match that filter", "Press OK to show them all")
+                    else -> {
+                        // Shared out exactly, so there is never half a channel at the bottom.
+                        val rowHeight = (maxHeight - rowGap * (rows - 1)) / rows
+                        val gridWidth = maxWidth - stationWidth
+                        val pick by rememberUpdatedState { picked: GuideChannel, chosen: Programme ->
+                            if (picked.id == channel?.id && chosen.id == programme?.id) onProgrammeSelected(picked, chosen)
+                            else {
+                                runCatching { gridFocus.requestFocus() }
+                                go(GuideCursor(cursor.windowStart, picked.id, chosen.id, aim = maxOf(chosen.startsAt, cursor.windowStart)))
+                            }
+                        }
+                        // The channels just off the top and bottom are drawn up while nothing else is
+                        // happening, so the press that brings one on screen only has to show it.
+                        var restedAt by remember { mutableIntStateOf(-1) }
+                        LaunchedEffect(topRow, channels, rows) {
+                            delay(60)
+                            restedAt = topRow
+                        }
+                        val drawn = remember(topRow, restedAt, rows, channels.size) {
+                            val waiting = if (restedAt < 0) emptyList() else listOf(restedAt - 1, restedAt + rows)
+                            (waiting + (topRow until topRow + rows)).filter { it in channels.indices }.distinct().sorted()
+                        }
+                        Box(Modifier.fillMaxSize().clipToBounds()) {
+                            drawn.forEach { index ->
+                                val item = channels[index]
+                                key(item.id) {
+                                    val selected = index == selectedIndex
+                                    // Only the row being left and the row being entered have anything to redraw.
+                                    Box(Modifier.offset(y = (rowHeight + rowGap) * (index - topRow))) {
+                                        ChannelRow(
+                                            channel = item,
+                                            windowStart = cursor.windowStart,
+                                            now = now,
+                                            height = rowHeight,
+                                            gridWidth = gridWidth,
+                                            selected = selected,
+                                            selectedProgrammeId = if (selected) cursor.programmeId else null,
+                                            onChannelName = selected && cursor.onChannelName,
+                                            active = selected && gridFocused,
+                                            favouriteShowKeys = favouriteShowKeys,
+                                            onPicked = { chosen -> pick(item, chosen) },
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
+                if (typed.isNotEmpty()) TypedNumber(typed, channels, Modifier.align(Alignment.Center))
             }
         }
     }
 }
 
-@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+private val KeyEvent.typedDigit: Char?
+    get() = when (val code = nativeKeyEvent.keyCode) {
+        in android.view.KeyEvent.KEYCODE_0..android.view.KeyEvent.KEYCODE_9 -> '0' + (code - android.view.KeyEvent.KEYCODE_0)
+        in android.view.KeyEvent.KEYCODE_NUMPAD_0..android.view.KeyEvent.KEYCODE_NUMPAD_9 -> '0' + (code - android.view.KeyEvent.KEYCODE_NUMPAD_0)
+        else -> null
+    }
+
+private fun Modifier.onDown(action: () -> Boolean): Modifier = onPreviewKeyEvent { event ->
+    event.type == KeyEventType.KeyDown && event.key == Key.DirectionDown && action()
+}
+
 @Composable
-private fun GuideDateStrip(
-    dates: List<LocalDate>,
-    selectedDate: LocalDate,
-    today: LocalDate,
-    onMoveDown: () -> Boolean,
-    onDateSelected: (LocalDate) -> Unit,
-) {
-    if (dates.size <= 1) return
-    val selectedFocus = remember { FocusRequester() }
-    val hasSelectedChip = selectedDate in dates
-    // A plain Row (not LazyRow) so every day chip is always composed and the
-    // selected chip's FocusRequester is always attached when we point focus at it.
+private fun GridMessage(title: String, detail: String?) {
+    Column(Modifier.padding(24.dp)) {
+        Text(title, color = Paper, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        if (detail != null) Text(detail, color = Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
+    }
+}
+
+@Composable
+private fun TypedNumber(typed: String, channels: List<GuideChannel>, modifier: Modifier) {
+    val match = remember(typed, channels) { typed.toIntOrNull()?.let { number -> channels.firstOrNull { it.number == number } } }
     Row(
-        // Entering the strip from above or below lands on the selected day when it
-        // is shown; otherwise Compose picks the nearest chip.
-        modifier = Modifier.focusProperties {
-            enter = { if (hasSelectedChip) selectedFocus else FocusRequester.Default }
-        }.focusGroup(),
-        horizontalArrangement = Arrangement.spacedBy(7.dp),
+        modifier
+            .clip(RoundedCornerShape(8.dp))
+            .background(InkQuiet.copy(alpha = 0.96f))
+            .border(2.dp, Signal, RoundedCornerShape(8.dp))
+            .padding(horizontal = 26.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(typed, color = Paper, fontSize = 38.sp, fontWeight = FontWeight.Black)
+        if (match != null) Text(match.name, color = Signal, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 18.dp))
+    }
+}
+
+/** A plain Row (not LazyRow) so every day is always there to be highlighted. */
+@Composable
+private fun DayChips(
+    dates: List<LocalDate>,
+    selected: LocalDate,
+    today: LocalDate,
+    focus: FocusRequester,
+    onUp: () -> Boolean,
+    onDown: () -> Boolean,
+    onSelected: (LocalDate) -> Unit,
+) {
+    val focusOn = selected.takeIf { it in dates } ?: dates.firstOrNull()
+    Row(
+        Modifier.width(stationWidth).fillMaxHeight().focusGroup()
+            .onPreviewKeyEvent { event ->
+                event.type == KeyEventType.KeyDown && when (event.key) {
+                    Key.DirectionUp -> onUp()
+                    Key.DirectionDown -> onDown()
+                    else -> false
+                }
+            },
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         dates.forEach { date -> key(date.toEpochDay()) {
-            var focused by remember(date) { mutableStateOf(false) }
-            val selected = date == selectedDate
-            val label = when (date) {
-                today -> "TODAY"
-                today.plusDays(1) -> "TOMORROW"
-                else -> date.format(DateTimeFormatter.ofPattern("EEE d")).uppercase()
-            }
+            var focused by remember { mutableStateOf(false) }
             Text(
-                label,
-                color = when {
-                    focused -> Ink
-                    selected -> Paper
-                    else -> Muted
+                when (date) {
+                    today -> "TODAY"
+                    today.plusDays(1) -> "TOMORROW"
+                    else -> date.format(dayFormatter).uppercase()
                 },
+                color = if (focused || date == selected) Paper else Muted,
                 fontSize = 10.sp,
                 fontWeight = FontWeight.Black,
-                letterSpacing = 0.7.sp,
+                letterSpacing = 0.3.sp,
+                maxLines = 1,
+                softWrap = false,
                 modifier = Modifier
-                    .clip(RoundedCornerShape(4.dp))
-                    .background(
-                        when {
-                            focused -> FocusRed
-                            selected -> InkQuiet
-                            else -> Color.Transparent
-                        },
-                        RoundedCornerShape(4.dp),
-                    )
-                    .then(if (selected) Modifier.focusRequester(selectedFocus) else Modifier)
-                    // Down returns to the selected programme. Pointing focusProperties.down
-                    // at the grid's FocusRequester crashed whenever the selected tile had
-                    // scrolled out of the lazy guide list, so handle the key ourselves.
-                    .onPreviewKeyEvent { event ->
-                        event.type == KeyEventType.KeyDown &&
-                            event.key == androidx.compose.ui.input.key.Key.DirectionDown &&
-                            onMoveDown()
-                    }
+                    .then(if (date == focusOn) Modifier.focusRequester(focus) else Modifier)
+                    .clip(TileShape)
+                    .background(if (focused) FocusRed else if (date == selected) InkQuiet else Color.Transparent)
                     .onFocusChanged { focused = it.isFocused }
-                    .clickable { onDateSelected(date) }
+                    .clickable { onSelected(date) }
                     .focusable()
-                    .padding(horizontal = 12.dp, vertical = 7.dp),
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
             )
         } }
     }
 }
 
+/** What is highlighted: its name, when it's on and what it's about. */
 @Composable
-private fun GuideHeader(
+private fun ProgrammePanel(
     channel: GuideChannel?,
     programme: Programme?,
+    onChannelName: Boolean,
     status: String?,
-    startingSoonReminder: Pair<GuideChannel, Programme>?,
+    startingSoon: GuideReminder?,
     now: Instant,
-    onOpenSetup: () -> Unit,
-    onOpenHome: () -> Unit,
-    onOpenFavourites: () -> Unit,
-    onOpenSearch: () -> Unit,
-    refreshing: Boolean,
-    onRefresh: () -> Unit,
-    filterLabel: String,
-    onOpenFilter: () -> Unit,
 ) {
-    Column(
-        modifier = Modifier
+    Row(
+        Modifier
             .fillMaxWidth()
-            .height(184.dp)
-            .padding(vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+            .height(94.dp)
+            .clip(RoundedCornerShape(5.dp))
+            .background(PanelBackground),
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(40.dp)
-                .padding(horizontal = 18.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            TellyGridLogo()
-            Spacer(Modifier.width(20.dp))
-            GuideClock(now)
-            Spacer(Modifier.weight(1f))
-            HeaderButton(text = "HOME", onClick = onOpenHome)
-            Spacer(Modifier.width(9.dp))
-            HeaderButton(text = "FAVOURITES", onClick = onOpenFavourites)
-            Spacer(Modifier.width(9.dp))
-            HeaderButton(text = "SEARCH", onClick = onOpenSearch)
-            Spacer(Modifier.width(9.dp))
-            HeaderButton(text = filterLabel, onClick = onOpenFilter)
-            Spacer(Modifier.width(9.dp))
-            HeaderButton(text = if (refreshing) "UPDATING…" else "REFRESH", onClick = onRefresh)
-            Spacer(Modifier.width(9.dp))
-            HeaderButton(text = "SETTINGS", onClick = onOpenSetup)
-            Spacer(Modifier.width(16.dp))
-            Text("INFO / HOLD OK", color = Muted, fontSize = 8.sp, fontWeight = FontWeight.Bold)
-        }
-
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f)
-                .clip(RoundedCornerShape(5.dp))
-                .background(
-                    Brush.horizontalGradient(
-                        listOf(Color(0xFF463052), Color(0xFF32223F)),
-                    ),
-                )
-            .padding(start = 18.dp, top = 10.dp, bottom = 10.dp, end = 12.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-                    .padding(end = 18.dp),
-                verticalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Column {
-                Text(
-                    text = programme?.title ?: "Select a programme",
-                    color = Paper,
-                    fontSize = 28.sp,
-                    lineHeight = 30.sp,
-                    fontWeight = FontWeight.Black,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Spacer(Modifier.height(3.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (channel != null && programme != null) {
-                        Text(
-                            text = channel.name.uppercase() +
-                                if (programme.hasTimes) "  ${timeFormatter.format(programme.startsAt)}–${timeFormatter.format(programme.endsAt)}" else "",
-                            color = Signal,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 0.8.sp,
-                        )
-                        if (!programme.episodeLabel.isNullOrBlank()) {
-                            Text("  /  ${programme.episodeLabel}", color = Muted, fontSize = 11.sp)
-                        }
-                    }
-                }
-                }
-                startingSoonReminder?.let { (reminderChannel, reminderProgramme) ->
-                    Text(
-                        text = "REMINDER · STARTING SOON: ${reminderProgramme.title} ON ${reminderChannel.name.uppercase()}",
-                        color = Signal,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Black,
-                        letterSpacing = 0.5.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                Text(
-                    text = programme?.synopsis?.takeIf { it.isNotBlank() } ?: status.orEmpty(),
-                    color = Muted,
-                    fontSize = 12.sp,
-                    lineHeight = 16.sp,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-
-            ProgrammeArtwork(
-                imageUri = programme?.imageUri,
-                accent = Signal,
-                action = actionLabel(channel, programme, now),
-            )
-        }
-    }
-}
-
-@Composable
-private fun TellyGridLogo() {
-    Image(
-        painter = painterResource(R.drawable.logo_full),
-        contentDescription = "TellyGrid",
-        modifier = Modifier.height(18.dp),
-    )
-}
-
-@Composable
-private fun GuideClock(now: Instant) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.width(2.dp).height(27.dp).background(Signal))
-        Spacer(Modifier.width(9.dp))
-        Column(horizontalAlignment = Alignment.End) {
+        Column(Modifier.weight(1f).padding(start = 18.dp, end = 18.dp, top = 9.dp)) {
             Text(
-                text = dateFormatter.format(now).uppercase(),
-                color = Muted,
-                fontSize = 8.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 1.sp,
-            )
-            Text(
-                text = timeFormatter.format(now),
+                text = if (onChannelName) channel?.name.orEmpty() else programme?.title ?: channel?.name.orEmpty(),
                 color = Paper,
-                fontSize = 16.sp,
-                lineHeight = 16.sp,
+                fontSize = 22.sp,
+                lineHeight = 25.sp,
                 fontWeight = FontWeight.Black,
-                letterSpacing = 0.8.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
+            Row(Modifier.padding(top = 2.dp, bottom = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (channel != null) Text(
+                    text = if (onChannelName) listOfNotNull("Number ${channel.number}", channel.providerLabel.takeIf { it != channel.name }).joinToString("  ·  ") else listOfNotNull(
+                        channel.name,
+                        programme?.takeIf { it.hasTimes }?.let { "${timeFormatter.format(it.startsAt)} to ${timeFormatter.format(it.endsAt)}" },
+                        programme?.takeIf { it.hasTimes && it.isOnAt(now) }?.let { minutesLeft(it, now) },
+                    ).joinToString("  ·  "),
+                    color = Signal,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                )
+                if (!onChannelName && !programme?.episodeLabel.isNullOrBlank()) {
+                    Text("  ·  ${programme?.episodeLabel}", color = Muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            Text(
+                text = when {
+                    onChannelName -> "Press OK to make it a favourite or hide it"
+                    else -> programme?.synopsis?.takeIf { it.isNotBlank() } ?: if (programme == null && channel != null) "Nothing listed for this time" else ""
+                },
+                color = Muted,
+                fontSize = 12.sp,
+                lineHeight = 15.sp,
+                // A reminder or a problem takes the second line.
+                maxLines = if (startingSoon != null || status != null) 1 else 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            val note = startingSoon?.let { "Your reminder: ${it.programmeTitle} is on ${it.channelName} at ${timeFormatter.format(Instant.ofEpochMilli(it.startsAtEpochMillis))}" } ?: status
+            if (note != null) Text(note, color = Live, fontSize = 11.sp, lineHeight = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
+        ProgrammeArtwork(programme?.imageUri, channel?.logoUri, if (onChannelName) "CHANNEL OPTIONS  ›" else actionLabel(channel, programme, now))
     }
 }
 
+private fun minutesLeft(programme: Programme, now: Instant): String {
+    val minutes = Duration.between(now, programme.endsAt).toMinutes()
+    return if (minutes < 1) "ending now" else if (minutes < 60) "$minutes min left" else "${minutes / 60}h ${minutes % 60}m left"
+}
+
 @Composable
-private fun ProgrammeArtwork(imageUri: String?, accent: Color, action: String) {
-    val image by rememberRemoteImage(imageUri)
-    Box(
-        modifier = Modifier
-            .width(180.dp)
-            .fillMaxHeight()
-            .clip(RoundedCornerShape(3.dp))
-            .background(Color(0xFF33256D)),
-    ) {
-        if (image != null) {
-            Image(
-                bitmap = image!!,
-                contentDescription = null,
-                modifier = Modifier.fillMaxSize(),
-                contentScale = ContentScale.Crop,
-            )
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.horizontalGradient(
-                            0f to Ink,
-                            0.32f to Ink.copy(alpha = 0.72f),
-                            1f to Color.Transparent,
-                        ),
-                    ),
-            )
-        } else {
-            Box(Modifier.width(7.dp).fillMaxHeight().background(accent))
-            Text(
-                text = "TELLY\nGRID",
-                color = Color(0xFF8D78D5),
-                fontSize = 31.sp,
-                lineHeight = 29.sp,
-                fontWeight = FontWeight.Black,
-                modifier = Modifier.align(Alignment.Center),
-            )
+private fun ProgrammeArtwork(imageUri: String?, logoUri: String?, action: String) {
+    // Waits for the highlight to rest, so flying through the Guide doesn't fetch every picture.
+    val image by rememberRemoteImage(imageUri, maxWidth = 480, settleMillis = 200)
+    val logo by rememberRemoteImage(logoUri, maxWidth = 160)
+    Box(Modifier.width(190.dp).fillMaxHeight()) {
+        val picture = image
+        if (picture != null) {
+            Image(picture, null, Modifier.fillMaxSize(), alignment = Alignment.TopCenter, contentScale = ContentScale.Crop)
+            Box(Modifier.fillMaxSize().background(ArtworkFade))
+        } else logo?.let {
+            Image(it, null, Modifier.fillMaxSize().padding(start = 50.dp, end = 50.dp, top = 12.dp, bottom = 34.dp), contentScale = ContentScale.Fit)
         }
-        Text(
+        if (action.isNotEmpty()) Text(
             text = action,
             color = Ink,
             fontWeight = FontWeight.Black,
             fontSize = 10.sp,
-            letterSpacing = 0.7.sp,
+            letterSpacing = 0.5.sp,
+            maxLines = 1,
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .background(Signal)
-                .padding(horizontal = 11.dp, vertical = 7.dp),
+                .padding(horizontal = 11.dp, vertical = 5.dp),
         )
     }
 }
 
 @Composable
-private fun TimelineHeader(windowStart: Instant, now: Instant) {
-    Row(Modifier.fillMaxWidth().height(25.dp), verticalAlignment = Alignment.Bottom) {
-        Row(
-            modifier = Modifier.width(stationWidth).padding(horizontal = 8.dp, vertical = 3.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text("CHANNEL", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-            Spacer(Modifier.weight(1f))
-            Box(Modifier.width(22.dp).height(2.dp).background(Signal))
+private fun TimeLabels(windowStart: Instant, now: Instant) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val nowAt = windowFraction(now, windowStart)
+        repeat(4) { index ->
+            Text(
+                text = timeFormatter.format(windowStart.plusSeconds(index * 1800L)),
+                color = if (index == 0) Paper else Muted,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.align(Alignment.CenterStart).offset(x = maxWidth * (index / 4f) + 8.dp),
+            )
         }
-        BoxWithConstraints(Modifier.weight(1f).fillMaxHeight()) {
-            repeat(5) { index ->
-                val time = windowStart.plus(Duration.ofMinutes(index * 30L))
-                val x = if (index == 4) maxWidth - 31.dp else maxWidth * (index / 4f)
-                Text(
-                    text = timeFormatter.format(time),
-                    color = if (index == 0) Paper else Muted,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.offset(x = x),
-                )
-            }
-            if (!now.isBefore(windowStart) && now.isBefore(windowStart.plus(Duration.ofMinutes(windowMinutes)))) {
-                val fraction = Duration.between(windowStart, now).toMinutes().toFloat() / windowMinutes.toFloat()
-                Box(
-                    Modifier
-                        .offset(x = maxWidth * fraction)
-                        .width(2.dp)
-                        .fillMaxHeight()
-                        .background(Live),
-                )
-            }
-        }
+        if (nowAt != null) Box(Modifier.align(Alignment.BottomStart).offset(x = maxWidth * nowAt - 4.dp).size(9.dp, 5.dp).clip(RoundedCornerShape(2.dp)).background(Live))
     }
 }
 
-/** Select a real tile in the new time window, retaining the channel where possible. */
-private fun restoreGridSelection(
-    channels: List<GuideChannel>,
-    preferredChannelId: String?,
-    windowStart: Instant,
-    setSelected: (GuideChannel, Programme?) -> Unit,
-    onSelectionChanged: (String?, String?) -> Unit,
-) {
-    val windowEnd = windowStart.plus(Duration.ofMinutes(windowMinutes))
-    val ordered = channels.sortedBy { if (it.id == preferredChannelId) 0 else 1 }
-    val channelWithProgramme = ordered.firstOrNull { channel ->
-        channel.programmes.any { it.endsAt > windowStart && it.startsAt < windowEnd }
-    }
-    val channel = channelWithProgramme ?: ordered.firstOrNull() ?: return
-    val programme = channel.programmes.firstOrNull { it.endsAt > windowStart && it.startsAt < windowEnd }
-    setSelected(channel, programme)
-    onSelectionChanged(channel.id, programme?.id)
-}
+/** How far across the grid [time] is, or null when it isn't on screen. */
+private fun windowFraction(time: Instant, windowStart: Instant): Float? =
+    (Duration.between(windowStart, time).toMillis() / windowLength.toMillis().toFloat()).takeIf { it in 0f..1f }
 
 @Composable
-private fun ChannelTimelineRow(
+private fun ChannelRow(
     channel: GuideChannel,
     windowStart: Instant,
-    windowEnd: Instant,
     now: Instant,
-    rowHeight: Dp,
-    selectedChannelId: String?,
+    height: Dp,
+    gridWidth: Dp,
+    selected: Boolean,
     selectedProgrammeId: String?,
-    gridFocus: FocusRequester,
-    fallbackFocus: Boolean,
-    onMoveVertical: (Int) -> Boolean,
-    onMoveEarlier: () -> Unit,
-    onMoveLater: (Programme) -> Unit,
-    onFocused: (Programme) -> Unit,
-    onClick: (Programme) -> Unit,
-    onDetails: (Programme) -> Unit,
+    onChannelName: Boolean,
+    active: Boolean,
     favouriteShowKeys: Set<String>,
+    onPicked: (Programme) -> Unit,
 ) {
-    val visible = channel.programmes.filter { it.endsAt > windowStart && it.startsAt < windowEnd }
-    var activeProgramme by remember(channel.id, windowStart, visible) { mutableStateOf(visible.firstOrNull()) }
-    Row(Modifier.fillMaxWidth().height(rowHeight)) {
-        ChannelIdentity(
-            channel = channel,
-            // Keep the channel rail focusable even when an EPG row is empty;
-            // otherwise D-pad Down gets trapped above a "schedule unavailable"
-            // placeholder and the user cannot reach the rest of the guide.
-            enabled = true,
-            focusRequester = gridFocus.takeIf { channel.id == selectedChannelId && selectedProgrammeId == null },
-            onMoveEarlier = onMoveEarlier,
-            onMoveVertical = onMoveVertical,
-            onFocused = { activeProgramme?.let(onFocused) },
-            onClick = { activeProgramme?.let(onDetails) },
-        )
-        BoxWithConstraints(
-            Modifier
-                .weight(1f)
-                .fillMaxHeight()
-                .clip(RoundedCornerShape(2.dp))
-                .background(InkRaised),
-        ) {
-            // Keyed so a refresh that drops ended programmes keeps focus on the same tile.
-            visible.forEachIndexed { index, programme -> key(programme.id) {
-                val clippedStart = maxOf(programme.startsAt, windowStart)
-                val clippedEnd = minOf(programme.endsAt, windowEnd)
-                val startMinutes = Duration.between(windowStart, clippedStart).toMillis() / 60_000f
-                val durationMinutes = Duration.between(clippedStart, clippedEnd).toMillis() / 60_000f
-                val x = maxWidth * (startMinutes / windowMinutes.toFloat())
-                // Always the true length: a minimum width made short programmes cover the next one.
-                val width = maxOf(6.dp, maxWidth * (durationMinutes / windowMinutes.toFloat()) - 3.dp)
+    val visible = remember(channel, windowStart) {
+        val end = windowStart.plus(windowLength)
+        channel.programmes.filter { it.endsAt > windowStart && it.startsAt < end }
+    }
+    Row(Modifier.fillMaxWidth().height(height)) {
+        ChannelName(channel, selected, highlighted = active && onChannelName)
+        Box(Modifier.width(gridWidth).fillMaxHeight()) {
+            visible.forEach { programme -> key(programme.id) {
+                val from = windowFraction(programme.startsAt, windowStart) ?: 0f
+                val to = windowFraction(programme.endsAt, windowStart) ?: 1f
                 ProgrammeTile(
                     programme = programme,
-                    isLive = !now.isBefore(programme.startsAt) && now.isBefore(programme.endsAt),
-                    isFavourite = favouriteKeyForGuide(programme.title) in favouriteShowKeys,
-                    focusRequester = gridFocus.takeIf {
-                        (channel.id == selectedChannelId && programme.id == selectedProgrammeId) ||
-                            (selectedProgrammeId == null && fallbackFocus && index == 0)
+                    live = programme.isOnAt(now),
+                    gone = if (programme.isOnAt(now)) ((windowFraction(now, windowStart) ?: 0f) - from) / (to - from) else 0f,
+                    isFavourite = favouriteShowKeys.isNotEmpty() && remember(programme) { favouriteKeyForGuide(programme.title) } in favouriteShowKeys,
+                    selected = selected && !onChannelName && programme.id == selectedProgrammeId,
+                    highlighted = active && !onChannelName && programme.id == selectedProgrammeId,
+                    // Always the true length: a minimum width made short programmes cover the next one.
+                    width = gridWidth * (to - from) - 2.dp,
+                    twoLines = height >= 44.dp,
+                    startsEarlier = programme.startsAt < windowStart,
+                    modifier = Modifier.offset(x = gridWidth * from + 2.dp).pointerInput(programme.id) {
+                        detectTapGestures { onPicked(programme) }
                     },
-                    movesLater = index == visible.lastIndex,
-                    onMoveLater = { onMoveLater(programme) },
-                    onMoveVertical = onMoveVertical,
-                    width = width,
-                    titleLines = if (rowHeight < 50.dp) 1 else 2,
-                    modifier = Modifier.offset(x = x).width(width).fillMaxHeight(),
-                    onFocused = {
-                        activeProgramme = programme
-                        onFocused(programme)
-                    },
-                    onClick = { onClick(programme) },
-                    onLongClick = { onDetails(programme) },
                 )
             } }
-            if (visible.isEmpty()) {
-                Text(
-                    text = "SCHEDULE UNAVAILABLE",
-                    color = Muted,
-                    fontSize = 11.sp,
-                    letterSpacing = 0.8.sp,
-                    modifier = Modifier.align(Alignment.CenterStart).padding(start = 16.dp),
-                )
+            if (visible.isEmpty()) Box(
+                Modifier.fillMaxSize().padding(start = 2.dp).clip(TileShape)
+                    .background(if (active && !onChannelName) FocusRed else InkRaised.copy(alpha = 0.5f))
+                    .padding(horizontal = 14.dp),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                Text("Nothing listed", color = if (active) Paper else Muted, fontSize = 12.sp)
             }
-            NowMarker(windowStart = windowStart, windowEnd = windowEnd, now = now, maxWidth = maxWidth)
         }
     }
 }
 
 @Composable
-private fun ChannelIdentity(
-    channel: GuideChannel,
-    enabled: Boolean,
-    focusRequester: FocusRequester?,
-    onMoveEarlier: () -> Unit,
-    onMoveVertical: (Int) -> Boolean,
-    onFocused: () -> Unit,
-    onClick: () -> Unit,
-) {
-    val logo by rememberRemoteImage(channel.logoUri, maxDimension = 320)
-    var focused by remember(channel.id) { mutableStateOf(false) }
+private fun ChannelName(channel: GuideChannel, selected: Boolean, highlighted: Boolean) {
+    val logo by rememberRemoteImage(channel.logoUri, maxWidth = 160)
     Row(
         modifier = Modifier
             .width(stationWidth)
             .fillMaxHeight()
-            .clip(RoundedCornerShape(2.dp))
-            .background(if (focused) FocusRed else InkQuiet)
-            .border( if (focused) 2.dp else 0.dp, if (focused) FocusRed else Color.Transparent, RoundedCornerShape(2.dp))
-            .onFocusChanged {
-                focused = it.isFocused
-                if (it.isFocused) onFocused()
-            }
-            .onKeyEvent { event ->
-                if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
-                when (event.key) {
-                    androidx.compose.ui.input.key.Key.DirectionLeft -> { onMoveEarlier(); true }
-                    androidx.compose.ui.input.key.Key.DirectionUp -> onMoveVertical(-1)
-                    androidx.compose.ui.input.key.Key.DirectionDown -> onMoveVertical(1)
-                    else -> false
-                }
-            }
-            .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
-            .clickable(enabled = enabled, onClick = onClick)
-            .focusable(enabled = enabled)
+            .clip(TileShape)
+            .background(if (highlighted) FocusRed else if (selected) InkRaised else InkQuiet)
             .padding(horizontal = 8.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             text = channel.number.toString(),
-            color = if (focused) Paper else Signal,
+            color = if (highlighted) Paper else Signal,
             // Longer numbers would wrap at full size: 402, or TiviMate's 2000 and up.
             fontSize = when { channel.number > 999 -> 13.sp; channel.number > 99 -> 15.sp; else -> 18.sp },
             fontWeight = FontWeight.Black,
@@ -830,207 +611,146 @@ private fun ChannelIdentity(
             softWrap = false,
             modifier = Modifier.width(35.dp),
         )
-        Box(
-            modifier = Modifier
-                .width(62.dp)
-                .fillMaxHeight()
-                .then(if (focused) Modifier.clip(RoundedCornerShape(3.dp)).background(Ink) else Modifier)
-                .padding(horizontal = 5.dp, vertical = 3.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            logo?.let { bitmap ->
-                Image(
-                    bitmap = bitmap,
-                    contentDescription = "${channel.name} logo",
-                    modifier = Modifier.fillMaxSize(),
-                    contentScale = ContentScale.Fit,
-                )
-            } ?: Text(
-                text = channel.name.take(8).uppercase(),
-                color = Paper,
-                fontSize = 9.sp,
-                lineHeight = 9.sp,
-                fontWeight = FontWeight.Black,
-                maxLines = 2,
-            )
+        Box(Modifier.width(56.dp).fillMaxHeight().padding(horizontal = 3.dp, vertical = 3.dp), contentAlignment = Alignment.Center) {
+            logo?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit) }
         }
-        Column(
-            Modifier
-                .weight(1f)
-                .padding(start = 8.dp),
-        ) {
-            Text(
-                text = channel.name,
-                color = Paper,
-                fontSize = if (channel.name.length > 18) 11.sp else 13.sp,
-                lineHeight = 12.sp,
-                fontWeight = FontWeight.Black,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = if (focused) "PLAYS HERE" else channel.providerLabel.uppercase(),
-                color = if (focused) Paper else Muted,
-                fontSize = 8.sp,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-            )
-        }
+        Text(
+            text = channel.name,
+            color = Paper,
+            // Smaller for a long name, or one long word that would be split in two.
+            fontSize = if (channel.name.length > 18 || channel.name.split(' ').any { it.length > 9 }) 11.sp else 13.sp,
+            lineHeight = 14.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f).padding(start = 9.dp),
+        )
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ProgrammeTile(
     programme: Programme,
-    isLive: Boolean,
+    live: Boolean,
+    /** How much of the part on screen has already been shown, from 0 to 1. */
+    gone: Float,
     isFavourite: Boolean,
-    focusRequester: FocusRequester?,
-    movesLater: Boolean,
-    onMoveLater: () -> Unit,
-    onMoveVertical: (Int) -> Boolean,
+    selected: Boolean,
+    highlighted: Boolean,
     width: Dp,
-    titleLines: Int,
+    twoLines: Boolean,
+    startsEarlier: Boolean,
     modifier: Modifier,
-    onFocused: () -> Unit,
-    onClick: () -> Unit,
-    onLongClick: () -> Unit,
 ) {
-    var focused by remember(programme.id) { mutableStateOf(false) }
-    Box(
+    Column(
         modifier = modifier
-            .padding(end = 2.dp)
-            .clip(RoundedCornerShape(2.dp))
-            .background(if (focused) FocusRed else InkRaised)
-            .border( if (focused) 2.dp else 0.dp, if (focused) FocusRed else Color.Transparent, RoundedCornerShape(2.dp))
-            .onFocusChanged {
-                focused = it.isFocused
-                if (it.isFocused) onFocused()
-            }
-            .onKeyEvent { event ->
-                if (event.type != androidx.compose.ui.input.key.KeyEventType.KeyDown) return@onKeyEvent false
-                when (event.key) {
-                    androidx.compose.ui.input.key.Key.DirectionLeft -> false
-                    androidx.compose.ui.input.key.Key.DirectionRight -> movesLater.also { if (it) onMoveLater() }
-                    androidx.compose.ui.input.key.Key.DirectionUp -> onMoveVertical(-1)
-                    androidx.compose.ui.input.key.Key.DirectionDown -> onMoveVertical(1)
-                    else -> false
+            .width(width.coerceAtLeast(2.dp))
+            .fillMaxHeight()
+            .clip(TileShape)
+            .drawBehind {
+                drawRect(if (highlighted) FocusRed else InkRaised)
+                if (live) {
+                    // The time that has gone is darker, with the line behind the writing, not through it.
+                    drawRect(if (highlighted) FocusGone else InkGone, size = Size(size.width * gone, size.height))
+                    drawRect(Live, topLeft = Offset(size.width * gone - 1.dp.toPx(), 0f), size = Size(2.dp.toPx(), size.height), alpha = 0.35f)
                 }
             }
-            .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
-            .dpadOkPress(onClick, onLongClick)
-            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-            .focusable(),
+            // Where the highlight will come back to when it's up in the menu.
+            .then(if (selected && !highlighted) Modifier.border(2.dp, Signal, TileShape) else Modifier)
+            .padding(start = if (width < 80.dp) 5.dp else 11.dp, end = if (width < 80.dp) 1.dp else 8.dp, top = 2.dp, bottom = 2.dp),
+        verticalArrangement = Arrangement.SpaceBetween,
     ) {
-        Box(
-            Modifier
-                .width(if (focused) 6.dp else 3.dp)
-                .fillMaxHeight()
-                .background(if (isLive) Live else Signal),
-        )
         // Too short for readable text: the panel above names it when it's highlighted.
-        if (width < 38.dp) return@Box
+        if (width < 38.dp) return@Column
         val narrow = width < 80.dp
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(start = if (narrow) 7.dp else 13.dp, end = if (narrow) 2.dp else 10.dp, top = 3.dp, bottom = 2.dp),
-            verticalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Row {
-                if (isFavourite) {
-                    // Red record dot, as Sky/Virgin mark a show set to record.
-                    Box(
-                        Modifier
-                            .padding(top = 3.dp, end = 5.dp)
-                            .size(9.dp)
-                            .clip(CircleShape)
-                            .background(RecordDotRed),
-                    )
-                }
-                Text(
-                    text = programme.title,
-                    color = Paper,
-                    fontSize = if (narrow) 10.sp else 13.sp,
-                    lineHeight = if (narrow) 12.sp else 15.sp,
-                    fontWeight = if (focused) FontWeight.Black else FontWeight.SemiBold,
-                    maxLines = titleLines,
-                    overflow = TextOverflow.Ellipsis,
-                )
+        Row {
+            if (isFavourite) {
+                // Red record dot, as Sky/Virgin mark a show set to record.
+                Box(Modifier.padding(top = 3.dp, end = 5.dp).size(9.dp).clip(CircleShape).background(RecordDotRed))
             }
-            if (!narrow) Text(
-                text = if (!programme.hasTimes) "" else if (isLive) "● LIVE  ${timeFormatter.format(programme.endsAt)}" else timeFormatter.format(programme.startsAt),
-                color = when {
-                    focused -> Paper
-                    isLive -> Live
-                    else -> Muted
-                },
-                fontSize = 9.sp,
-                lineHeight = 11.sp,
-                fontWeight = FontWeight.Bold,
+            Text(
+                text = if (startsEarlier && !live && width > 110.dp) "‹ ${programme.title}" else programme.title,
+                color = Paper,
+                fontSize = if (narrow) 10.sp else 12.5.sp,
+                lineHeight = if (narrow) 11.sp else 13.sp,
+                // The same weight highlighted or not, so moving only repaints and never lays text out again.
+                fontWeight = FontWeight.SemiBold,
+                maxLines = if (twoLines) 2 else 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
+        if (!narrow && programme.hasTimes) Text(
+            text = if (live) "until ${timeFormatter.format(programme.endsAt)}" else timeFormatter.format(programme.startsAt),
+            color = if (highlighted) Paper else if (live) Live else Muted,
+            fontSize = 9.sp,
+            lineHeight = 10.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+        )
     }
 }
 
 @Composable
-private fun NowMarker(windowStart: Instant, windowEnd: Instant, now: Instant, maxWidth: Dp) {
-    if (now.isBefore(windowStart) || !now.isBefore(windowEnd)) return
-    val elapsed = Duration.between(windowStart, now).toMillis() / 60_000f
-    val fraction = elapsed / windowMinutes.toFloat()
-    Box(
-        Modifier
-            .offset(x = maxWidth * fraction)
-            .width(2.dp)
-            .fillMaxHeight()
-            .background(Live),
+private fun GuideButton(text: String, onClick: () -> Unit) {
+    var focused by remember { mutableStateOf(false) }
+    Text(
+        text = text,
+        color = if (focused) Paper else Signal,
+        fontWeight = FontWeight.Black,
+        fontSize = 10.sp,
+        letterSpacing = 0.5.sp,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier
+            .widthIn(max = 100.dp)
+            .clip(TileShape)
+            .background(if (focused) FocusRed else InkQuiet)
+            .onFocusChanged { focused = it.isFocused }
+            .clickable(onClick = onClick)
+            .focusable()
+            .padding(horizontal = 11.dp, vertical = 8.dp),
     )
 }
 
 @Composable
-private fun HeaderButton(text: String, onClick: () -> Unit) {
+private fun RefreshButton(refreshing: Boolean, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
-    Text(
-        text = text,
-        color = if (focused) Ink else Signal,
-        fontWeight = FontWeight.Black,
-        fontSize = 10.sp,
-        letterSpacing = 0.9.sp,
+    Icon(
+        Icons.Filled.Refresh,
+        contentDescription = if (refreshing) "Updating the TV guide" else "Update the TV guide",
+        tint = if (focused) Paper else if (refreshing) Live else Signal,
         modifier = Modifier
-            // Square-ish corners to match the guide grid's cells, not pills.
-            .clip(RoundedCornerShape(2.dp))
-            .background(if (focused) Signal else InkQuiet)
+            .clip(TileShape)
+            .background(if (focused) FocusRed else InkQuiet)
             .onFocusChanged { focused = it.isFocused }
             .clickable(onClick = onClick)
             .focusable()
-            .padding(horizontal = 15.dp, vertical = 8.dp),
+            .padding(6.dp)
+            .size(16.dp),
     )
 }
 
+private val ScreenBackgroundDark = Brush.verticalGradient(listOf(Color(0xFF21162E), Color(0xFF2B1D37), Color(0xFF21162E)))
+private val PanelBackground = Brush.horizontalGradient(listOf(Color(0xFF463052), Color(0xFF32223F)))
+private val ArtworkFade = Brush.horizontalGradient(0f to Color(0xFF38274A), 0.4f to Color(0x6638274A), 1f to Color.Transparent)
+
 private fun actionLabel(channel: GuideChannel?, programme: Programme?, now: Instant): String = when (val target = channel?.playback) {
     is PlaybackTarget.ProviderHandoff -> when {
-        programme?.opensDetailsAt(now) == true -> "MORE INFO  ›"
-        programme?.contentUri != null -> "OPEN EPISODE  ›"
+        programme == null -> ""
+        programme.opensDetailsAt(now) -> "MORE INFO  ›"
+        programme.contentUri != null -> "OPEN EPISODE  ›"
         target.channelUri != null -> "WATCH LIVE  ›"
         target.terrestrialLcn != null -> "WATCH LIVE  ›"
         else -> "OPEN ${target.provider.displayName.uppercase()}  ›"
     }
-    is PlaybackTarget.LicensedStream -> "WATCH  ›"
     is PlaybackTarget.PublishedChannel -> "WATCH IN ${target.appLabel.uppercase()}  ›"
     is PlaybackTarget.Unavailable -> "UNAVAILABLE"
-    null -> "SELECT A PROGRAMME"
+    null -> ""
 }
 
 /** Stand-in entries, such as TiviMate's, span days, so their start and end mean nothing. */
 private val Programme.hasTimes: Boolean
     get() = isListed && Duration.between(startsAt, endsAt) < Duration.ofHours(24)
-
-private fun Instant.floorToHalfHour(): Instant {
-    val local = atZone(zone)
-    val minute = if (local.minute < 30) 0 else 30
-    return ZonedDateTime.of(local.toLocalDate(), local.toLocalTime().withMinute(minute).withSecond(0).withNano(0), zone)
-        .toInstant()
-}
 
 private val GuideFilter.compactLabel: String
     get() = when (this) {

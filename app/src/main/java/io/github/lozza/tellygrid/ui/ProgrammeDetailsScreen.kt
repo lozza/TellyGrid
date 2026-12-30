@@ -90,7 +90,6 @@ fun ProgrammeDetailsScreen(
             DetailAction(label = if (isFavouriteShow) "REMOVE FROM FAVOURITES" else "● ADD TO FAVOURITES", onClick = onToggleFavouriteShow)
             DetailAction(label = if (isFavourite) "UNFAVOURITE CHANNEL" else "FAVOURITE CHANNEL", onClick = onToggleFavourite)
             DetailAction(label = "HIDE CHANNEL", onClick = onHideChannel)
-            DetailAction(label = "BACK", onClick = onBack)
         }
         Spacer(Modifier.weight(1f))
         Text(
@@ -119,7 +118,7 @@ private fun DetailAction(label: String, primary: Boolean = false, initialFocus: 
     Text(
         text = label,
         color = Color(0xFFF3F6F8),
-        fontSize = 13.sp,
+        fontSize = 12.sp,
         fontWeight = FontWeight.Black,
         modifier = Modifier
             .background(if (focused) Color(0xFFFF365B) else if (primary) Color(0xFF6E477C) else Color(0xFF35263F), RoundedCornerShape(4.dp))
@@ -129,7 +128,7 @@ private fun DetailAction(label: String, primary: Boolean = false, initialFocus: 
             .dpadOkPress(onClick, onLongClick = {})
             .clickable(onClick = onClick)
             .focusable()
-            .padding(horizontal = 18.dp, vertical = 13.dp),
+            .padding(horizontal = 15.dp, vertical = 13.dp),
     )
 }
 
@@ -139,7 +138,6 @@ private fun detailWatchLabel(channel: GuideChannel, programme: Programme, later:
         target.terrestrialLcn != null -> if (later) "WATCH CHANNEL NOW" else "WATCH LIVE"
         else -> "OPEN ${target.provider.displayName.uppercase()}"
     }
-    is PlaybackTarget.LicensedStream -> "WATCH"
     is PlaybackTarget.PublishedChannel -> "WATCH IN ${target.appLabel.uppercase()}"
     is PlaybackTarget.Unavailable -> "UNAVAILABLE"
 }
@@ -150,7 +148,6 @@ private fun detailAvailability(channel: GuideChannel, programme: Programme): Str
         target.terrestrialLcn != null -> "Plays through your aerial if your TV can do it, or in ${target.provider.displayName} if not."
         else -> "Opens ${target.provider.displayName}. You might have to find the channel once you're there."
     }
-    is PlaybackTarget.LicensedStream -> "Plays in TellyGrid."
     is PlaybackTarget.PublishedChannel -> "Opens this channel in ${target.appLabel}."
     is PlaybackTarget.Unavailable -> target.reason
 }

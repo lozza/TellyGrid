@@ -58,7 +58,7 @@ fun GuideFilterScreen(
             item {
                 FilterRow(
                     title = "Clear filters",
-                    detail = "Show every channel",
+                    detail = "Back to all your channels",
                     selected = settings.filter == GuideFilter.ALL && settings.providerFilter == null,
                     onClick = onClearFilters,
                     requestInitialFocus = true,
@@ -75,10 +75,10 @@ fun GuideFilterScreen(
                     onClick = { onFilterSelected(filter) },
                 )
             }
-            item { FilterSection("Providers") }
+            item { FilterSection("Apps") }
             item {
                 FilterRow(
-                    title = "All providers",
+                    title = "Any app",
                     detail = if (settings.providerFilter == null) "Selected" else "",
                     selected = settings.providerFilter == null,
                     onClick = { onProviderSelected(null) },
@@ -88,7 +88,7 @@ fun GuideFilterScreen(
                 val selected = settings.providerFilter == provider.id
                 FilterRow(
                     title = provider.displayName,
-                    detail = if (selected) "Selected" else "Only this provider",
+                    detail = if (selected) "Selected" else "",
                     selected = selected,
                     onClick = { onProviderSelected(if (selected) null else provider.id) },
                 )

@@ -56,6 +56,7 @@ fun ProviderSetupScreen(
     onSelect: (ProviderId, String?) -> Unit,
     onProviderEnabledChanged: (ProviderId) -> Unit,
     onGuideDensityChanged: (GuideDensity) -> Unit,
+    onShowAllChannelsChanged: (Boolean) -> Unit,
     onToggleHidden: (String) -> Unit,
     onOrderChanged: (List<String>) -> Unit,
     onResetOrder: () -> Unit,
@@ -63,8 +64,9 @@ fun ProviderSetupScreen(
     onRegionChanged: (TvRegion) -> Unit,
     homeOverrideEnabled: Boolean,
     onEnableHomeOverride: () -> Unit,
+    onOpenHomeSettings: () -> Unit,
     onOpenAndroidSettings: () -> Boolean,
-    onBack: () -> Unit,
+    onOpenPage: (TopPage) -> Unit,
 ) {
     var editing by remember { mutableStateOf<ProviderApp?>(null) }
     var showingGuidePreferences by remember { mutableStateOf(false) }
@@ -72,15 +74,14 @@ fun ProviderSetupScreen(
     val listState = rememberLazyListState()
     val rowFocus = remember { RowFocus("Android TV settings") }
     var androidSettingsError by remember { mutableStateOf(false) }
-    BackHandler {
-        if (editing != null) editing = null else onBack()
-    }
+    BackHandler(enabled = editing != null) { editing = null }
 
     if (showingGuidePreferences) {
         GuidePreferencesScreen(
             channels = channels,
             settings = guideSettings,
             onDensityChanged = onGuideDensityChanged,
+            onShowAllChannelsChanged = onShowAllChannelsChanged,
             onToggleHidden = onToggleHidden,
             onOrderChanged = onOrderChanged,
             onResetOrder = onResetOrder,
@@ -100,23 +101,17 @@ fun ProviderSetupScreen(
         return
     }
 
-    Column(
-        Modifier.fillMaxSize().background(ScreenBackground).then(ScreenPadding),
-    ) {
-        Text(
-            if (editing == null) "SETTINGS" else "${editing!!.displayName.uppercase()} APP",
-            color = Color.White,
-            fontWeight = FontWeight.Medium,
-            fontSize = 25.sp,
-            letterSpacing = 1.sp,
-        )
-        Text(
-            if (editing == null) "Set up your remote, the Guide and which app opens each service."
-            else "Automatic is usually right. If it opens the wrong app, pick the one you want.",
-            color = Color(0xFFCDBFDB),
-            fontSize = 13.sp,
-        )
-        Spacer(Modifier.height(22.dp))
+    Column(Modifier.fillMaxSize().background(ScreenBackground)) {
+        val provider = editing
+        if (provider == null) {
+            TopMenu(TopPage.SETTINGS, onOpenPage)
+        } else Column(Modifier.padding(start = 50.dp, end = 50.dp, top = 28.dp, bottom = 18.dp)) {
+            ScreenTitle(
+                "${provider.displayName.uppercase()} APP",
+                "Automatic is usually right. If it opens the wrong app, pick the one you want.",
+            )
+        }
+        Column(Modifier.weight(1f).padding(horizontal = 50.dp)) {
 
         if (androidSettingsError) {
             Text(
@@ -127,7 +122,7 @@ fun ProviderSetupScreen(
             Spacer(Modifier.height(12.dp))
         }
 
-        if (editing == null) {
+        if (provider == null) {
             LazyColumn(state = listState, verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 28.dp)) {
                 item {
                     SetupRow(
@@ -139,18 +134,19 @@ fun ProviderSetupScreen(
                 }
                 item {
                     SetupRow(
-                        title = "Home button",
-                        detail = if (homeOverrideEnabled) "Opens TellyGrid"
-                        else "Opens your TV's own home screen. Select to change it",
-                        onClick = onEnableHomeOverride,
-                    )
-                }
-                item {
-                    SetupRow(
                         title = "App updates",
                         detail = appUpdateRowDetail(),
                         onClick = { rowFocus.returnTo("App updates"); showingAppUpdates = true },
                         rowFocus = rowFocus,
+                    )
+                }
+                item { SettingsSection("Your remote") }
+                item {
+                    SetupRow(
+                        title = "Home button",
+                        detail = if (homeOverrideEnabled) "Opens TellyGrid"
+                        else "Opens your TV's own home screen. Select to change it",
+                        onClick = onEnableHomeOverride,
                     )
                 }
                 item {
@@ -162,8 +158,16 @@ fun ProviderSetupScreen(
                     )
                 }
                 item {
+                    SetupRow(
+                        title = "TV's home app",
+                        detail = "If your TV lets you choose one, you can pick TellyGrid here",
+                        onClick = onOpenHomeSettings,
+                    )
+                }
+                item { SettingsSection("The Guide") }
+                item {
                     SettingsRow(
-                        title = "Freeview region",
+                        title = "Where you live",
                         detail = "${guideSettings.region.label}. Changes the channel numbers, but BBC One and ITV1 still show London listings",
                         action = "CHANGE",
                         onClick = { onRegionChanged(guideSettings.region.next) },
@@ -172,11 +176,12 @@ fun ProviderSetupScreen(
                 item {
                     SetupRow(
                         title = "Guide preferences",
-                        detail = "Channel order, hidden channels and row size",
+                        detail = "Which channels show, their order and how many fit on screen",
                         onClick = { rowFocus.returnTo("Guide preferences"); showingGuidePreferences = true },
                         rowFocus = rowFocus,
                     )
                 }
+                item { SettingsSection("Which app opens each service") }
                 itemsIndexed(providers, key = { _, provider -> provider.id }) { _, provider ->
                     val selectedPackage = selections[provider.id]
                     val selectedLabel = installedApps.firstOrNull { it.packageName == selectedPackage }?.label
@@ -192,7 +197,6 @@ fun ProviderSetupScreen(
                 }
             }
         } else {
-            val provider = editing!!
             LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 28.dp)) {
                 item {
                     val disabled = provider.id in guideSettings.disabledProviderIds
@@ -220,7 +224,7 @@ fun ProviderSetupScreen(
                 items(installedApps, key = { it.packageName }) { app ->
                     SetupRow(
                         title = app.label,
-                        detail = app.packageName + if (selections[provider.id] == app.packageName) "  •  selected" else "",
+                        detail = if (selections[provider.id] == app.packageName) "The one you chose" else "",
                         onClick = {
                             onSelect(provider.id, app.packageName)
                             editing = null
@@ -228,6 +232,7 @@ fun ProviderSetupScreen(
                     )
                 }
             }
+        }
         }
     }
 }

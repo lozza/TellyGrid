@@ -4,7 +4,6 @@ import android.content.Context
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.emptyPreferences
-import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -14,11 +13,13 @@ import android.app.Application
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.async
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import java.io.IOException
 
 private val Context.guideDataStore by preferencesDataStore(name = "tellygrid_guide")
@@ -68,9 +69,6 @@ data class GuideSettings(
     val filter: GuideFilter = GuideFilter.ALL,
     val providerFilter: ProviderId? = null,
     val disabledProviderIds: Set<ProviderId> = emptySet(),
-    val timelineStartEpochMillis: Long? = null,
-    val selectedChannelId: String? = null,
-    val selectedProgrammeId: String? = null,
     val density: GuideDensity = GuideDensity.COMFORTABLE,
     val providerSelections: Map<ProviderId, String> = emptyMap(),
     val launcherAppOrder: List<String> = emptyList(),
@@ -81,7 +79,23 @@ data class GuideSettings(
     /** Shows saved to the Favourites tab, newest first. */
     val favouriteShows: List<FavouriteShow> = emptyList(),
     val region: TvRegion = TvRegion.ENGLAND_NI,
+    /** Off by default: the Guide leaves out channels this TV has no way of opening. */
+    val showAllChannels: Boolean = false,
+    /** Newest first. */
+    val recentSearches: List<String> = emptyList(),
 )
+
+/**
+ * Where the viewer is in the Guide. Kept in memory and out of [GuideSettings], because it changes
+ * on every arrow press and saving it each time redrew the whole app.
+ */
+class GuidePosition {
+    var windowStartEpochMillis: Long? = null
+    var channelId: String? = null
+    var programmeId: String? = null
+    /** The channel at the top of the screen, so coming back looks just as it was left. */
+    var firstRow: Int? = null
+}
 
 /**
  * Device-local, account-free guide preferences. Provider credentials and playback
@@ -95,7 +109,6 @@ class GuidePreferences(private val context: Context) {
         val filter = stringPreferencesKey("filter")
         val providerFilter = stringPreferencesKey("provider_filter")
         val disabledProviders = stringSetPreferencesKey("disabled_provider_ids")
-        val timelineStart = longPreferencesKey("timeline_start_epoch_ms")
         val selectedChannel = stringPreferencesKey("selected_channel_id")
         val selectedProgramme = stringPreferencesKey("selected_programme_id")
         val density = stringPreferencesKey("density")
@@ -105,6 +118,8 @@ class GuidePreferences(private val context: Context) {
         val hiddenWatchNextPackages = stringSetPreferencesKey("hidden_watch_next_packages")
         val favouriteShows = stringSetPreferencesKey("favourite_shows_v1")
         val region = stringPreferencesKey("tv_region")
+        val showAllChannels = booleanPreferencesKey("show_all_channels")
+        val recentSearches = stringPreferencesKey("recent_searches")
 
         fun providerSelection(providerId: ProviderId) =
             stringPreferencesKey("provider_selection_${providerId.name.lowercase()}")
@@ -124,9 +139,6 @@ class GuidePreferences(private val context: Context) {
                 disabledProviderIds = values[Keys.disabledProviders].orEmpty().mapNotNull {
                     runCatching { enumValueOf<ProviderId>(it) }.getOrNull()
                 }.toSet(),
-                timelineStartEpochMillis = values[Keys.timelineStart],
-                selectedChannelId = values[Keys.selectedChannel],
-                selectedProgrammeId = values[Keys.selectedProgramme],
                 density = values[Keys.density].enumOrDefault(GuideDensity.COMFORTABLE),
                 providerSelections = ProviderId.values().mapNotNull { providerId ->
                     values[Keys.providerSelection(providerId)]?.let { providerId to it }
@@ -141,8 +153,16 @@ class GuidePreferences(private val context: Context) {
                     .distinctBy { it.key }
                     .sortedByDescending { it.addedAtMillis },
                 region = values[Keys.region].enumOrDefault(TvRegion.ENGLAND_NI),
+                showAllChannels = values[Keys.showAllChannels] ?: false,
+                recentSearches = values[Keys.recentSearches]?.lines()?.filter(String::isNotBlank).orEmpty(),
             )
         }
+        // Saving the place in the Guide changes nothing here, so it shouldn't redraw anything.
+        .distinctUntilChanged()
+
+    suspend fun savedSelection(): Pair<String?, String?> =
+        context.guideDataStore.data.catch { emit(emptyPreferences()) }.first()
+            .let { it[Keys.selectedChannel] to it[Keys.selectedProgramme] }
 
     /**
      * One-way, idempotent import of the pre-DataStore provider preference file. The
@@ -207,29 +227,24 @@ class GuidePreferences(private val context: Context) {
         values.remove(Keys.providerFilter)
     }
 
-    suspend fun setTimelineStart(epochMillis: Long) = context.guideDataStore.edit {
-        it[Keys.timelineStart] = epochMillis
-    }
-
-    /** The guide position is session state; a fresh app launch should start on today. */
-    suspend fun clearTimelineStart() = context.guideDataStore.edit {
-        it.remove(Keys.timelineStart)
-    }
-
     suspend fun setSelection(channelId: String?, programmeId: String?) = context.guideDataStore.edit { values ->
         if (channelId == null) values.remove(Keys.selectedChannel) else values[Keys.selectedChannel] = channelId
         if (programmeId == null) values.remove(Keys.selectedProgramme) else values[Keys.selectedProgramme] = programmeId
     }
 
-    /** Atomically restores the all-channel grid around a result selected in search. */
-    suspend fun openSearchResult(channelId: String, programmeId: String, timelineStart: Long) =
-        context.guideDataStore.edit { values ->
-            values[Keys.filter] = GuideFilter.ALL.name
-            values.remove(Keys.providerFilter)
-            values[Keys.timelineStart] = timelineStart
-            values[Keys.selectedChannel] = channelId
-            values[Keys.selectedProgramme] = programmeId
-        }
+    suspend fun setShowAllChannels(show: Boolean) = context.guideDataStore.edit { it[Keys.showAllChannels] = show }
+
+    suspend fun addRecentSearch(query: String) = context.guideDataStore.edit { values ->
+        values[Keys.recentSearches] = withRecentSearch(values[Keys.recentSearches]?.lines().orEmpty(), query).joinToString("\n")
+    }
+
+    suspend fun clearRecentSearches() = context.guideDataStore.edit { it.remove(Keys.recentSearches) }
+
+    /** Reminders whose programme has started have done their job. */
+    suspend fun removePastReminders(nowMillis: Long) = context.guideDataStore.edit { values ->
+        val saved = values[Keys.reminders] ?: return@edit
+        values[Keys.reminders] = saved.filterTo(mutableSetOf()) { (decodeReminder(it)?.startsAtEpochMillis ?: 0) > nowMillis }
+    }
 
     suspend fun setDensity(density: GuideDensity) = context.guideDataStore.edit { it[Keys.density] = density.name }
 
@@ -275,15 +290,27 @@ class GuidePreferences(private val context: Context) {
 class GuideViewModel(application: Application) : AndroidViewModel(application) {
     private val preferences = GuidePreferences(application)
     private val reminderScheduler = io.github.lozza.tellygrid.playback.ReminderScheduler(application)
-    private val initialTimelineReset = viewModelScope.async { preferences.clearTimelineStart() }
-    val settings = preferences.settings.onStart { initialTimelineReset.await() }.stateIn(
+    /** Starts at now each time TellyGrid does, on the channel from last time. */
+    val position = GuidePosition()
+    private var saveSelection: Job? = null
+    val settings = preferences.settings.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = GuideSettings(),
     )
 
     init {
-        viewModelScope.launch { preferences.migrateLegacyPreferences() }
+        viewModelScope.launch {
+            preferences.migrateLegacyPreferences()
+            preferences.removePastReminders(System.currentTimeMillis())
+        }
+        viewModelScope.launch {
+            val (channelId, programmeId) = preferences.savedSelection()
+            if (position.channelId == null) {
+                position.channelId = channelId
+                position.programmeId = programmeId
+            }
+        }
     }
 
     fun toggleFavourite(channelId: String) = viewModelScope.launch { preferences.toggleFavourite(channelId) }
@@ -297,13 +324,24 @@ class GuideViewModel(application: Application) : AndroidViewModel(application) {
         preferences.toggleProviderEnabled(providerId)
     }
     fun clearFilters() = viewModelScope.launch { preferences.clearFilters() }
-    fun setTimelineStart(epochMillis: Long) = viewModelScope.launch { preferences.setTimelineStart(epochMillis) }
-    fun setSelection(channelId: String?, programmeId: String?) = viewModelScope.launch {
-        preferences.setSelection(channelId, programmeId)
+    fun moveTo(channelId: String?, programmeId: String?, windowStartEpochMillis: Long) {
+        position.channelId = channelId
+        position.programmeId = programmeId
+        position.windowStartEpochMillis = windowStartEpochMillis
+        // Written every so often, not on every press.
+        if (saveSelection?.isActive == true) return
+        saveSelection = viewModelScope.launch {
+            delay(5_000)
+            preferences.setSelection(position.channelId, position.programmeId)
+        }
     }
-    fun openSearchResult(channelId: String, programmeId: String, timelineStart: Long) = viewModelScope.launch {
-        preferences.openSearchResult(channelId, programmeId, timelineStart)
+    fun openSearchResult(channelId: String, programmeId: String, timelineStart: Long) {
+        moveTo(channelId, programmeId, timelineStart)
+        clearFilters()
     }
+    fun setShowAllChannels(show: Boolean) = viewModelScope.launch { preferences.setShowAllChannels(show) }
+    fun addRecentSearch(query: String) = viewModelScope.launch { preferences.addRecentSearch(query) }
+    fun clearRecentSearches() = viewModelScope.launch { preferences.clearRecentSearches() }
     fun setDensity(density: GuideDensity) = viewModelScope.launch { preferences.setDensity(density) }
     fun toggleReminder(reminder: GuideReminder, notificationsAllowed: Boolean) = viewModelScope.launch {
         if (preferences.toggleReminder(reminder)) {
@@ -327,6 +365,12 @@ class GuideViewModel(application: Application) : AndroidViewModel(application) {
     }
     fun restoreHiddenChannels() = viewModelScope.launch { preferences.restoreHiddenChannels() }
     fun setRegion(region: TvRegion) = viewModelScope.launch { preferences.setRegion(region) }
+}
+
+internal fun withRecentSearch(saved: List<String>, query: String): List<String> {
+    val clean = query.trim().replace('\n', ' ')
+    if (clean.isEmpty()) return saved
+    return (listOf(clean) + saved.filterNot { it.equals(clean, ignoreCase = true) || it.isBlank() }).take(8)
 }
 
 private inline fun <reified T : Enum<T>> String?.enumOrDefault(default: T): T =

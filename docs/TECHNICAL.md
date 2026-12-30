@@ -1,6 +1,6 @@
 # TellyGrid technical notes
 
-For installation and current issues, see the [setup guide](../README.md#setup). This page records the available test results and describes the code paths in alpha 8.7.
+For installation and current issues, see the [setup guide](../README.md#setup). This page records the available test results and describes the code paths in alpha 8.8.
 
 ## Test record
 
@@ -29,7 +29,6 @@ These are routes the app attempts. The installed app, TV tuner, account and regi
 | Discovery+ | The catalogue contains live-channel links. The September Philips TV record covers Discovery, Quest, Investigation Discovery, Animal Planet and Discovery History. It lists other URLs separately from those playback checks. Programme links can be read from XMLTV when the feed supplies the provider's episode ID. |
 | NOW and Pluto TV | The catalogue includes provider channel links. The older TV records cover Sky Atlantic in NOW and selected channels in Pluto TV. |
 | TNT Sports 1–4 | The Guide uses Sky listings and can hand off to the installed HBO Max app. Exact-channel playback and subscriber playback still need a device check. |
-| Media3 | The repository contains player code for authorised streams. It is included here as development infrastructure. The TV checks above cover tuner playback and provider app handoffs. |
 
 On the reference Philips TV, the manufacturer BBC and ITV wrappers rejected the attempted Freeview handoff with `FVP-05-017`. The recorded tuner checks used a different route through Android's `TvView`. Tuning on other manufacturers still needs physical TV testing.
 
@@ -47,13 +46,16 @@ The wireframe describes the intended remote navigation and playback flow. Use th
 
 | Area | Source |
 |---|---|
-| Guide and fallback data | `data/GuideModels.kt`, `data/SkyGuideRepository.kt` |
+| Guide listings | `data/GuideModels.kt`, `data/SkyGuideRepository.kt`, `data/XmlTvGuideParser.kt`, `data/GuideCache.kt` |
 | App discovery and handoff | `playback/TvAppDiscovery.kt`, `playback/AppHandoffLauncher.kt`, `ui/ProviderSetupScreen.kt` |
-| Tuner and player | `playback/NativeTvChannelLauncher.kt`, `ui/NativeTvPlayerScreen.kt`, `ui/PlayerScreen.kt` |
-| Home setup and shortcuts | `playback/HomeOverrideAccessibilityService.kt`, `ui/HomeOverrideSetupScreen.kt`, `ui/RemoteButtonsScreen.kt` |
-| Guide, favourites and updates | `ui/GuideScreen.kt`, `data/FavouriteShows.kt`, `update/AppUpdater.kt` |
+| Tuner and player | `playback/NativeTvChannelLauncher.kt`, `ui/NativeTvPlayerScreen.kt` |
+| Home setup and shortcuts | `playback/HomeOverrideAccessibilityService.kt`, `ui/WelcomeScreen.kt`, `ui/HomeOverrideSetupScreen.kt`, `ui/RemoteButtonsScreen.kt` |
+| Home, Apps and Favourites pages | `ui/LauncherScreens.kt`, `ui/AppIcons.kt`, `ui/RemoteImage.kt` |
+| Guide, favourites and updates | `ui/GuideScreen.kt`, `data/GuideCursor.kt`, `data/FavouriteShows.kt`, `update/AppUpdater.kt` |
 
-The APK includes a bundled guide snapshot and channel logos. The guide loader tries the hosted XMLTV feed and can use saved or bundled data when the feed is unavailable. Without any usable listings, channels stay in the Guide marked **Listings unavailable** and can still be opened. While TellyGrid is open it fetches the feed again every two hours, checks when it returns to the screen, and retries after two minutes if a fetch fails. **Refresh** in the Guide fetches it immediately. The hosted feed is updated by GitHub Actions. The [EPG API contract](epg-api-contract.md) describes a proposed backend.
+The Guide is a single focusable grid. `data/GuideCursor.kt` decides where each press goes and `ui/GuideScreen.kt` draws it, so adding a key or changing how the arrows behave starts in the first of those. By default the Guide leaves out channels this TV has no way of opening. **Guide preferences → Channels to show** brings them back.
+
+The APK includes channel logos but no listings. The guide loader fetches the hosted XMLTV feed and saves it on the TV, along with a ready-parsed copy that opens faster, and uses those when the feed is unavailable. Without any usable listings, channels stay in the Guide marked **Listings unavailable** and can still be opened. While TellyGrid is open it fetches the feed again every two hours, checks when it returns to the screen, and retries after two minutes if a fetch fails. **Refresh** in the Guide fetches it immediately. The hosted feed is updated by GitHub Actions. The [EPG API contract](epg-api-contract.md) describes a proposed backend.
 
 ## Build and run
 
@@ -72,25 +74,17 @@ NOW Entertainment/Kids/Cinema/Sports channels (including Sky One, U&Gold, U&Alib
 MTV, Comedy Central, Sky Kids and Sky Mix), and discovery+ channels. It avoids the
 duplicate regions and non-UK services in Sky's full list.
 
-To generate a fresh two-day guide and place it in the Android app assets, run:
+`.github/workflows/guide.yml` makes a fresh two-day guide from it with a pinned
+revision of `iptv-org/epg` and publishes it to GitHub Pages, where the app fetches it.
 
-```powershell
-.\scripts\update-sky-guide.ps1
-```
-
-The script downloads a pinned revision of `iptv-org/epg`, installs its Node.js
-dependencies, and queries its `sky.com` configuration. The generated
-`app/src/main/assets/sky-guide.xml` is a build-time fallback, so regenerate it before
-creating an APK.
-
-For automatic daily data, host the generated `guide.xml` over HTTPS and build with:
+To use a guide hosted somewhere else, build with its HTTPS address:
 
 ```powershell
 .\gradlew.bat assembleRelease -PEPG_URL=https://your-server.example/guide.xml
 ```
 
-At startup the app tries that URL, caches a successful response, then falls back to
-the last saved or bundled guide. Run the grabber on a server once or twice daily;
+The app shows the last guide it saved straight away, then checks that address for a
+newer one. Run the grabber on a server once or twice daily;
 do not run the Sky scraper on every television.
 
 To refresh the locally bundled channel artwork after changing its source map, run:

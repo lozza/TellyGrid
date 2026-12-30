@@ -69,15 +69,6 @@ data class ProviderProgrammeIntent(
 
 sealed interface PlaybackTarget {
     /**
-     * Use only for media the app owner is contractually allowed to distribute.
-     * A manifest URL being technically reachable is not permission to restream it.
-     */
-    data class LicensedStream(
-        val streamUri: String,
-        val drmLicenseUri: String? = null,
-    ) : PlaybackTarget
-
-    /**
      * `channelUri` stays null until a provider channel link has been verified on a
      * supported TV device; the installed app remains the safe fallback.
      */

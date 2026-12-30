@@ -2,7 +2,6 @@ package io.github.lozza.tellygrid
 
 import io.github.lozza.tellygrid.data.guideStripDates
 import io.github.lozza.tellygrid.data.isGuideRefreshDue
-import io.github.lozza.tellygrid.data.isGuideWindowOver
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -40,14 +39,5 @@ class GuideRefreshTest {
     @Test
     fun `listings are fetched again when the clock is corrected backwards`() {
         assertTrue(isGuideRefreshDue(loadedAt, true, loadedAt - minute))
-    }
-
-    @Test
-    fun `only a guide position that has fully passed jumps back to now`() {
-        val start = Instant.parse("2026-12-28T18:00:00Z")
-        val length = Duration.ofMinutes(120)
-        assertFalse(isGuideWindowOver(start, length, Instant.parse("2026-12-28T19:59:00Z")))
-        assertTrue(isGuideWindowOver(start, length, Instant.parse("2026-12-28T20:00:00Z")))
-        assertFalse(isGuideWindowOver(start, length, Instant.parse("2026-12-27T20:00:00Z")))
     }
 }

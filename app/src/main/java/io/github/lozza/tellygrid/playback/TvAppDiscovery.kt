@@ -5,10 +5,18 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import io.github.lozza.tellygrid.data.ProviderApp
+import io.github.lozza.tellygrid.data.ProviderId
 
 data class InstalledTvApp(
     val packageName: String,
     val label: String,
+)
+
+data class TvApps(
+    val installed: List<InstalledTvApp> = emptyList(),
+    val suggested: Map<ProviderId, List<InstalledTvApp>> = emptyMap(),
+    /** False until the TV has answered, so nothing is hidden for want of an app too early. */
+    val loaded: Boolean = false,
 )
 
 class TvAppDiscovery(private val context: Context) {
@@ -33,13 +41,28 @@ class TvAppDiscovery(private val context: Context) {
             .sortedBy { it.label.lowercase() }
     }
 
-    fun suggestedApps(provider: ProviderApp): List<InstalledTvApp> {
-        val apps = (installedApps() + provider.discoveryUris.flatMap(::appsHandlingUri))
+    /**
+     * Everything the app needs to know about what's installed, asking Android as little as
+     * possible: this used to list every app on the TV ten times over, holding up the screen.
+     */
+    fun load(providers: List<ProviderApp>): TvApps {
+        val launchable = installedApps()
+        val suggested = providers.associate { it.id to suggestedApps(it, launchable) }
+        return TvApps(
+            installed = (launchable + suggested.values.flatten()).distinctBy { it.packageName }.sortedBy { it.label.lowercase() },
+            suggested = suggested,
+            loaded = true,
+        )
+    }
+
+    fun suggestedApps(provider: ProviderApp, launchable: List<InstalledTvApp> = installedApps()): List<InstalledTvApp> {
+        val terms = provider.discoveryTerms.map(String::lowercase)
+        return (launchable + provider.discoveryUris.flatMap(::appsHandlingUri))
             .distinctBy { it.packageName }
-        return apps.filter { app ->
-            val searchable = "${app.label} ${app.packageName}".lowercase()
-            provider.discoveryTerms.any { searchable.contains(it.lowercase()) }
-        }
+            .filter { app ->
+                val searchable = "${app.label} ${app.packageName}".lowercase()
+                terms.any(searchable::contains)
+            }
     }
 
     @Suppress("DEPRECATION")

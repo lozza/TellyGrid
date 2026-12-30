@@ -31,6 +31,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import io.github.lozza.tellygrid.update.AppUpdater
+import io.github.lozza.tellygrid.data.GUIDE_UP_TO_DATE
 import io.github.lozza.tellygrid.data.GuideChannel
 import io.github.lozza.tellygrid.data.SkyGuideRepository
 import io.github.lozza.tellygrid.data.isGuideRefreshDue
@@ -49,6 +50,9 @@ import io.github.lozza.tellygrid.playback.HomeOverrideAccessibilityService
 import io.github.lozza.tellygrid.playback.NativeTvChannelLauncher
 import io.github.lozza.tellygrid.playback.ReminderScheduler
 import io.github.lozza.tellygrid.playback.TvAppDiscovery
+import io.github.lozza.tellygrid.playback.TvApps
+import io.github.lozza.tellygrid.ui.AppIcons
+import io.github.lozza.tellygrid.ui.WelcomeScreen
 import io.github.lozza.tellygrid.ui.UnifiedGuideApp
 import io.github.lozza.tellygrid.ui.HomeOverrideSetupScreen
 
@@ -60,11 +64,13 @@ class MainActivity : ComponentActivity() {
     private val remoteNavigation = mutableStateOf<RemoteNavigation?>(null)
     private val homeOverrideEnabled = mutableStateOf(true)
     private val homeOverrideSkipped = mutableStateOf(false)
+    private val welcomed = mutableStateOf(true)
     private val installedAppsRefresh = mutableStateOf(0)
     private var lastGuideAttemptMillis: Long? = null
     private var lastGuideAttemptSucceeded = false
     private val packageChangeReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
+            intent.data?.schemeSpecificPart?.let(AppIcons::forget)
             installedAppsRefresh.value++
         }
     }
@@ -78,6 +84,7 @@ class MainActivity : ComponentActivity() {
 
         homeOverrideEnabled.value = HomeOverrideAccessibilityService.isEnabled(this)
         homeOverrideSkipped.value = setupPrefs().getBoolean(KEY_SETUP_SKIPPED, false)
+        welcomed.value = setupPrefs().getBoolean(KEY_WELCOMED, false) || !isFirstInstall()
         handleRemoteButton(intent)
 
         ContextCompat.registerReceiver(
@@ -108,7 +115,7 @@ class MainActivity : ComponentActivity() {
             var channels by remember { mutableStateOf(emptyList<GuideChannel>()) }
             var guideRefreshing by remember { mutableStateOf(false) }
             val guideScope = rememberCoroutineScope()
-            var guideStatus by remember { mutableStateOf("Loading the TV guide…") }
+            var guideStatus by remember { mutableStateOf<String?>(null) }
             var publishedRecommendations by remember { mutableStateOf(TvPublishedRecommendations()) }
             var bbcIplayerEpisodes by remember { mutableStateOf(emptyList<BbcIplayerEpisode>()) }
             var tvListingsAllowed by remember {
@@ -120,11 +127,12 @@ class MainActivity : ComponentActivity() {
                 tvListingsAllowed = granted
                 recommendationsRefresh.value++
             }
-            val suggestedApps = remember(appsVersion) { ProviderRegistry.all.associate { it.id to discovery.suggestedApps(it) } }
-            val installedApps = remember(appsVersion) {
-                (discovery.installedApps() + suggestedApps.values.flatten())
-                    .distinctBy { it.packageName }
-                    .sortedBy { it.label.lowercase() }
+            var apps by remember { mutableStateOf(TvApps()) }
+            LaunchedEffect(appsVersion) {
+                // Updating one app sends a few messages in a row, so wait for the last of them.
+                if (apps.loaded) delay(500)
+                // Unchanged most of the time, and then nothing on screen has to be redrawn.
+                apps = withContext(Dispatchers.IO) { discovery.load(ProviderRegistry.all) }
             }
             val selections = guideSettings.providerSelections
 
@@ -132,13 +140,14 @@ class MainActivity : ComponentActivity() {
             suspend fun refreshGuide(force: Boolean): Boolean {
                 guideRefreshing = true
                 return try {
-                    val repository = SkyGuideRepository(this@MainActivity)
-                    if (channels.isEmpty()) {
-                        withContext(Dispatchers.IO) { repository.savedWhileLoading() }?.let { channels = it }
+                    val result = withContext(Dispatchers.IO) {
+                        SkyGuideRepository(this@MainActivity).load(force) { early ->
+                            // Something to look at straight away, on the first load only.
+                            withContext(Dispatchers.Main) { if (channels.isEmpty()) channels = early }
+                        }
                     }
-                    val result = withContext(Dispatchers.IO) { repository.load(force) }
                     channels = result.channels
-                    guideStatus = result.status
+                    guideStatus = result.status.takeIf { it != GUIDE_UP_TO_DATE }
                     result.refreshed
                 } catch (cancelled: CancellationException) {
                     throw cancelled
@@ -190,10 +199,10 @@ class MainActivity : ComponentActivity() {
                 } else TvPublishedRecommendations(loaded = true)
             }
 
-            LaunchedEffect(recommendationsRefresh.value) {
-                val bbcInstalled = ProviderRegistry.bbc.packageCandidates.any { packageName ->
-                    installedApps.any { it.packageName == packageName }
-                }
+            val bbcInstalled = remember(apps) {
+                apps.installed.any { it.packageName in ProviderRegistry.bbc.packageCandidates }
+            }
+            LaunchedEffect(recommendationsRefresh.value, bbcInstalled) {
                 if (bbcInstalled) {
                     val episodes = withContext(Dispatchers.IO) {
                         BbcIplayerCatalogueRepository(this@MainActivity).load()
@@ -206,13 +215,20 @@ class MainActivity : ComponentActivity() {
                 guideViewModel.reconcileReminders(notificationsAllowed)
             }
 
-            if (!homeOverrideEnabled.value && !homeOverrideSkipped.value) {
+            if (!welcomed.value) {
+                WelcomeScreen(
+                    onRegionChosen = { region ->
+                        guideViewModel.setRegion(region)
+                        setWelcomed()
+                    },
+                )
+            } else if (!homeOverrideEnabled.value && !homeOverrideSkipped.value) {
                 // Setup: without the Home button service the remote's Home button opens the stock
                 // launcher. Shown on first install and whenever the TV turns it off again, unless
                 // the user chose "Skip for now" (Settings > Home button brings it back).
                 HomeOverrideSetupScreen(
                     onOpenAccessibilitySettings = ::openHomeOverrideSettings,
-                    onOpenAppInfo = ::openAppInfo,
+                    onOpenAppInfo = { openAppInfo() },
                     onCheckAgain = ::refreshHomeOverrideEnabled,
                     onSkip = { setHomeOverrideSkipped(true) },
                 )
@@ -273,6 +289,8 @@ class MainActivity : ComponentActivity() {
                         if (refreshHomeOverrideEnabled()) openHomeOverrideSettings() else setHomeOverrideSkipped(false)
                         Unit
                     },
+                    onOpenAppInfo = { app -> openAppInfo(app.packageName) },
+                    onLeave = { if (!isTvHome()) moveTaskToBack(true) },
                     onOpenAndroidSettings = ::openAndroidSettings,
                     launcherAppOrder = guideSettings.launcherAppOrder,
                     onLauncherAppOrderChanged = guideViewModel::setLauncherAppOrder,
@@ -286,8 +304,7 @@ class MainActivity : ComponentActivity() {
                             )
                     },
                     providers = ProviderRegistry.all,
-                    installedApps = installedApps,
-                    suggestedApps = suggestedApps,
+                    apps = apps,
                     selections = selections,
                     guideSettings = guideSettings,
                     onProviderSelected = { providerId, packageName ->
@@ -298,8 +315,11 @@ class MainActivity : ComponentActivity() {
                     onGuideProviderFilterChanged = guideViewModel::setProviderFilter,
                     onClearGuideFilters = guideViewModel::clearFilters,
                     onGuideSearchResult = guideViewModel::openSearchResult,
-                    onGuideTimelineChanged = guideViewModel::setTimelineStart,
-                    onGuideSelectionChanged = guideViewModel::setSelection,
+                    guidePosition = guideViewModel.position,
+                    onGuideMoved = guideViewModel::moveTo,
+                    onShowAllChannelsChanged = guideViewModel::setShowAllChannels,
+                    onSearched = guideViewModel::addRecentSearch,
+                    onClearSearches = guideViewModel::clearRecentSearches,
                     onFavouriteChanged = guideViewModel::toggleFavourite,
                     onFavouriteShowChanged = guideViewModel::toggleFavouriteShow,
                     notificationsAllowed = notificationsAllowed,
@@ -343,7 +363,6 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         refreshHomeOverrideEnabled()
         recommendationsRefresh.value++
-        installedAppsRefresh.value++
     }
 
     override fun onDestroy() {
@@ -356,6 +375,16 @@ class MainActivity : ComponentActivity() {
 
     private fun setupPrefs() = getSharedPreferences(SETUP_PREFS, Context.MODE_PRIVATE)
 
+    /** Someone updating has been here a while and doesn't need welcoming. */
+    private fun isFirstInstall(): Boolean = runCatching {
+        packageManager.getPackageInfo(packageName, 0).let { it.firstInstallTime == it.lastUpdateTime }
+    }.getOrDefault(false)
+
+    private fun setWelcomed() {
+        setupPrefs().edit().putBoolean(KEY_WELCOMED, true).apply()
+        welcomed.value = true
+    }
+
     private fun setHomeOverrideSkipped(skipped: Boolean) {
         setupPrefs().edit().putBoolean(KEY_SETUP_SKIPPED, skipped).apply()
         homeOverrideSkipped.value = skipped
@@ -366,13 +395,20 @@ class MainActivity : ComponentActivity() {
      * service is blocked ("restricted setting") until the user picks Allow restricted settings
      * from the ⋮ menu on this page.
      */
-    private fun openAppInfo(): Boolean =
+    private fun openAppInfo(app: String = packageName): Boolean =
         runCatching {
             startActivity(
-                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.fromParts("package", packageName, null))
+                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.fromParts("package", app, null))
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             )
         }.isSuccess
+
+    /** Whether the TV's Home button already ends up here, so there is nowhere for Back to go. */
+    private fun isTvHome(): Boolean = homeOverrideEnabled.value ||
+        packageManager.resolveActivity(
+            Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME),
+            PackageManager.MATCH_DEFAULT_ONLY,
+        )?.activityInfo?.packageName == packageName
 
     private fun openHomeRoleSettings() {
         if (android.os.Build.VERSION.SDK_INT >= 29) {
@@ -425,6 +461,7 @@ class MainActivity : ComponentActivity() {
 
         private const val SETUP_PREFS = "home_override_setup"
         private const val KEY_SETUP_SKIPPED = "skipped"
+        private const val KEY_WELCOMED = "welcomed"
 
         /** Placeholder activities some TV builds register for Settings actions they don't support. */
         private val SETTINGS_STUB_PACKAGES = setOf("com.google.android.tv.frameworkpackagestubs")

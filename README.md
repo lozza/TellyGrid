@@ -19,17 +19,17 @@ You'll need Android TV or Google TV running Android 8 or later.
 ## What’s in the app
 
 - **Home and Watch Next** use recommendations and recent programmes that installed apps share with Android TV.
-- **Guide** shows UK listings. TellyGrid uses the TV tuner or a link to the provider app where the device and app support it. Some choices open the provider's home screen.
+- **Guide** shows UK listings for the channels your TV can open. Type a channel number on the remote to jump to it, or hold OK on a programme for its details. TellyGrid uses the TV tuner or a link to the provider app where the device and app support it. Some choices open the provider's home screen.
 - **Favourites** is a list of saved shows. In the Guide, look for **Add to Favourites** in the programme details.
 
 TellyGrid is tested by hand on one TV, a Philips Freeview Play set running Android 11. Playback links, tuner support and remote shortcuts can behave differently on other TVs and boxes. The [technical notes](docs/TECHNICAL.md) list what has been checked.
 
-BBC One and ITV1 listings are for London. **Settings → Freeview region** changes the channel numbers for Scotland and Wales.
+BBC One and ITV1 listings are for London. **Settings → Where you live** changes the channel numbers for Scotland and Wales.
 
 ## Setup
 
 1. [Download the APK](https://github.com/lozza/TellyGrid/releases/latest) from Releases and open it on your TV or box to install it. Allow installs from the app you used to open the APK if Android asks.
-2. Open TellyGrid. If you want the remote's **Home** button to open TellyGrid, turn on **TellyGrid Home button** in Accessibility. Choose **Skip for now** to keep using the TV's Home button as usual. You can change it later in **Settings → Home button**.
+2. Open TellyGrid and choose where you live. If you want the remote's **Home** button to open TellyGrid, turn on **TellyGrid Home button** in Accessibility. Choose **Skip for now** to keep using the TV's Home button as usual. You can change it later in **Settings → Home button**.
 3. To update from alpha 8 or later, go to **Settings → App updates** and follow Android's install prompt. If Android asks, allow **Install unknown apps** for TellyGrid. For an earlier build, download the APK from Releases and open it directly.
 
 On Android 13 or later, the TellyGrid Home button switch can turn itself straight back off after sideloading. In the TV's settings, open **Apps → TellyGrid**, use the **⋮** menu to choose **Allow restricted settings**, then try again. If your TV has no **⋮** menu and you already use ADB, run this from a connected computer:

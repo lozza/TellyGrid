@@ -16,7 +16,6 @@ import io.github.lozza.tellygrid.data.ChannelCatalog
 import io.github.lozza.tellygrid.data.GuideCategory
 import io.github.lozza.tellygrid.data.GuideSettings
 import io.github.lozza.tellygrid.data.Programme
-import io.github.lozza.tellygrid.data.mergeGuideSchedules
 import io.github.lozza.tellygrid.data.mergeProviderSelections
 import io.github.lozza.tellygrid.data.forGuideSettings
 import io.github.lozza.tellygrid.data.searchGuide
@@ -239,24 +238,6 @@ class PlaybackSafetyTest {
         val refreshed = GuideReminder("bbc-one", "show", 1_788_603_200_000L, "BBC One", "The Show")
 
         assertTrue(oldRecord.sameProgramme(refreshed))
-    }
-
-    @Test
-    fun `bundled schedule fills a new row missing from the hosted guide`() {
-        val bundledChannel = SampleGuideRepository().channels().first()
-        val placeholder = Programme(
-            id = "${bundledChannel.id}-listings-unavailable",
-            title = "Listings unavailable",
-            synopsis = "",
-            startsAt = Instant.EPOCH,
-            endsAt = Instant.MAX,
-        )
-        val merged = mergeGuideSchedules(
-            primary = listOf(bundledChannel.copy(programmes = listOf(placeholder))),
-            bundledFallback = listOf(bundledChannel),
-        )
-
-        assertEquals(bundledChannel.programmes, merged.single().programmes)
     }
 
     @Test

@@ -1,6 +1,21 @@
 package io.github.lozza.tellygrid.ui
 
-import androidx.activity.compose.BackHandler
+import android.content.Intent
+import android.speech.RecognizerIntent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalContext
+import io.github.lozza.tellygrid.data.GuideSearchGroup
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
@@ -14,10 +29,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -31,7 +45,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -51,62 +64,84 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
-/** D-pad first local search for programmes and channel names. */
+/** Finds programmes and channels in the listings already on the TV. */
 @Composable
 fun GuideSearchScreen(
     channels: List<GuideChannel>,
+    recentSearches: List<String>,
+    onSearched: (String) -> Unit,
+    onClearSearches: () -> Unit,
     onResultSelected: (GuideChannel, Programme) -> Unit,
-    onBack: () -> Unit,
+    onOpenPage: (TopPage) -> Unit,
 ) {
-    BackHandler(onBack = onBack)
     var query by rememberSaveable { mutableStateOf("") }
     val inputFocus = remember { FocusRequester() }
-    val firstResultFocus = remember { FocusRequester() }
-    val results = remember(channels, query) { searchGuide(channels, query, Instant.now()) }
-
-    LaunchedEffect(Unit) { inputFocus.requestFocus() }
-
-    Column(
-        Modifier.fillMaxSize()
-            .background(ScreenBackground).then(ScreenPadding),
-    ) {
-        Text("SEARCH", color = Color.White, fontWeight = FontWeight.Medium, fontSize = 25.sp, letterSpacing = 1.sp)
-        Text(
-            "Find a programme, episode or channel in the next couple of days.",
-            color = Color(0xFFCDBFDB), fontSize = 13.sp,
-        )
-        Spacer(Modifier.height(18.dp))
-        SearchInput(
-            query = query,
-            onQueryChanged = { query = it },
-            focusRequester = inputFocus,
-            onMoveToResults = {
-                if (results.isNotEmpty()) runCatching { firstResultFocus.requestFocus() }.isSuccess else false
-            },
-        )
-        Spacer(Modifier.height(18.dp))
+    val firstRow = remember { FocusRequester() }
+    // Worked out away from the screen, and not until typing pauses, so the keyboard never sticks.
+    val results by produceState<List<GuideSearchGroup>?>(null, channels, query) {
         if (query.isBlank()) {
-            Text("START TYPING TO SEARCH", color = Color(0xFFCDBFDB), fontSize = 13.sp, fontWeight = FontWeight.Bold)
-        } else if (results.isEmpty()) {
-            Text("NO UPCOMING RESULTS FOR \"${query.uppercase()}\"", color = Color(0xFFCDBFDB), fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            value = null
         } else {
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                results.forEachIndexed { groupIndex, group ->
-                    item(key = "section-${group.section.name}") {
-                        Text(
-                            group.section.label.uppercase(),
-                            color = Color(0xFFCDBFDB),
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(top = 5.dp),
-                        )
+            delay(150)
+            value = withContext(Dispatchers.Default) { searchGuide(channels, query, Instant.now()) }
+        }
+    }
+    // After a recent or spoken search there is nothing to type, so go straight to what it found.
+    var toResults by remember { mutableStateOf(false) }
+    val voice = rememberVoiceSearch { spoken -> query = spoken; toResults = true }
+    LaunchedEffect(results) {
+        if (toResults && results != null) {
+            toResults = false
+            (if (results.isNullOrEmpty()) inputFocus else firstRow).requestWhenReady()
+        }
+    }
+
+    LaunchedEffect(Unit) { inputFocus.requestWhenReady() }
+
+    Column(Modifier.fillMaxSize().background(ScreenBackground)) {
+        TopMenu(TopPage.SEARCH, onOpenPage)
+        Column(Modifier.weight(1f).padding(horizontal = 50.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                SearchInput(
+                    query = query,
+                    onQueryChanged = { query = it },
+                    focusRequester = inputFocus,
+                    // Stays put when there is nothing below to go to.
+                    onMoveToResults = { runCatching { firstRow.requestFocus() } },
+                    modifier = Modifier.weight(1f),
+                )
+                if (voice != null) {
+                    Spacer(Modifier.width(12.dp))
+                    VoiceButton(voice)
+                }
+            }
+            Spacer(Modifier.height(16.dp))
+            val found = results
+            when {
+                query.isBlank() && recentSearches.isEmpty() ->
+                    SearchNote("Type the name of a show or channel. You'll see what's on now and in the next couple of days.")
+                query.isBlank() -> LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 28.dp)) {
+                    item { SettingsSection("Recent searches") }
+                    itemsIndexed(recentSearches, key = { _, it -> it }) { index, recent ->
+                        SimpleRow(recent, if (index == 0) firstRow else null) { query = recent; toResults = true }
                     }
-                    items(group.results, key = { "${it.channel.id}-${it.programme.id}" }) { result ->
-                        SearchResultRow(
-                            result = result,
-                            onClick = { onResultSelected(result.channel, result.programme) },
-                            focusRequester = firstResultFocus.takeIf { groupIndex == 0 && result == group.results.first() },
-                        )
+                    item { SimpleRow("Clear recent searches", null, quiet = true) { onClearSearches(); inputFocus.requestFocus() } }
+                }
+                found == null -> Unit
+                found.isEmpty() -> SearchNote("Nothing called \"${query.trim()}\" is coming up.")
+                else -> LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 28.dp)) {
+                    found.forEachIndexed { groupIndex, group ->
+                        item(key = "section-${group.section.name}") { SettingsSection(group.section.label) }
+                        itemsIndexed(group.results, key = { _, it -> "${it.channel.id}-${it.programme.id}" }) { index, result ->
+                            SearchResultRow(
+                                result = result,
+                                onClick = {
+                                    onSearched(query)
+                                    onResultSelected(result.channel, result.programme)
+                                },
+                                focusRequester = firstRow.takeIf { groupIndex == 0 && index == 0 },
+                            )
+                        }
                     }
                 }
             }
@@ -114,37 +149,97 @@ fun GuideSearchScreen(
     }
 }
 
+/** Android's own speech box, or null on a TV that hasn't got one. */
+@Composable
+private fun rememberVoiceSearch(onSpoken: (String) -> Unit): (() -> Unit)? {
+    val context = LocalContext.current
+    val intent = remember {
+        Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+            .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            .putExtra(RecognizerIntent.EXTRA_PROMPT, "What are you looking for?")
+    }
+    val available = remember { intent.resolveActivity(context.packageManager) != null }
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.let(onSpoken)
+    }
+    return if (available) ({ runCatching { launcher.launch(intent) } }) else null
+}
+
+@Composable
+private fun SearchNote(text: String) {
+    Text(text, color = ScreenMuted, fontSize = 15.sp)
+}
+
+@Composable
+private fun VoiceButton(onClick: () -> Unit) {
+    var focused by remember { mutableStateOf(false) }
+    Box(
+        Modifier.height(56.dp).clip(RowShape)
+            .background(if (focused) RowFocused else RowIdle)
+            .then(if (focused) Modifier.border(2.dp, FocusRing, RowShape) else Modifier)
+            .onFocusChanged { focused = it.isFocused }
+            .clickable(onClick = onClick)
+            .focusable()
+            .padding(horizontal = 22.dp),
+        contentAlignment = Alignment.Center,
+    ) { Text("Speak", color = ScreenPaper, fontSize = 16.sp, fontWeight = FontWeight.Bold) }
+}
+
+@Composable
+private fun SimpleRow(text: String, focusRequester: FocusRequester?, quiet: Boolean = false, onClick: () -> Unit) {
+    var focused by remember { mutableStateOf(false) }
+    Text(
+        text,
+        color = if (quiet && !focused) ScreenMuted else ScreenPaper,
+        fontSize = if (quiet) 14.sp else 17.sp,
+        fontWeight = if (quiet) FontWeight.Normal else FontWeight.Bold,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.fillMaxWidth().clip(RowShape)
+            .background(if (focused) RowFocused else if (quiet) Color.Transparent else RowIdle)
+            .then(if (focused) Modifier.border(2.dp, FocusRing, RowShape) else Modifier)
+            .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
+            .onFocusChanged { focused = it.isFocused }
+            .clickable(onClick = onClick)
+            .focusable()
+            .padding(horizontal = 18.dp, vertical = 12.dp),
+    )
+}
+
 @Composable
 private fun SearchInput(
     query: String,
     onQueryChanged: (String) -> Unit,
     focusRequester: FocusRequester,
-    onMoveToResults: () -> Boolean,
+    onMoveToResults: () -> Unit,
+    modifier: Modifier,
 ) {
     var focused by remember { mutableStateOf(false) }
     BasicTextField(
         value = query,
         onValueChange = onQueryChanged,
         singleLine = true,
+        cursorBrush = SolidColor(Color.White),
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-        textStyle = androidx.compose.ui.text.TextStyle(color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.SemiBold),
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(62.dp)
-            .background(if (focused) Color(0xFF6D4C7A) else Color(0xFF35263F))
+        textStyle = LocalTextStyle.current.copy(color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.SemiBold),
+        modifier = modifier
+            .height(56.dp)
+            .clip(RowShape)
+            .background(if (focused) Color(0xFF6D4C7A) else RowIdle)
+            .then(if (focused) Modifier.border(2.dp, FocusRing, RowShape) else Modifier)
             .focusRequester(focusRequester)
             .onFocusChanged { focused = it.isFocused }
             .onPreviewKeyEvent { event ->
                 if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionDown) {
                     onMoveToResults()
+                    true
                 } else {
                     false
                 }
             }
-            .focusable()
-            .padding(horizontal = 18.dp, vertical = 16.dp),
+            .padding(horizontal = 18.dp, vertical = 14.dp),
         decorationBox = { field ->
-            if (query.isBlank()) Text("Search programmes or channels", color = Color(0xFFCDBFDB), fontSize = 20.sp)
+            if (query.isBlank()) Text("Search for a show or channel", color = Color(0xFFCDBFDB), fontSize = 20.sp)
             field()
         },
     )
@@ -162,17 +257,19 @@ private fun SearchResultRow(
     }
     Row(
         Modifier.fillMaxWidth()
-            .height(76.dp)
-            .background(if (focused) Color(0xFF8D294D) else Color(0xFF35263F))
+            .height(64.dp)
+            .clip(RowShape)
+            .background(if (focused) RowFocused else RowIdle)
+            .then(if (focused) Modifier.border(2.dp, FocusRing, RowShape) else Modifier)
             .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
             .onFocusChanged { focused = it.isFocused }
             .clickable(onClick = onClick)
             .focusable()
-            .padding(horizontal = 18.dp, vertical = 12.dp),
+            .padding(horizontal = 18.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            result.channel.number.toString().padStart(3, '0'),
+            result.channel.number.toString(),
             color = Color(0xFFE0B5FF), fontSize = 12.sp, fontWeight = FontWeight.Bold,
             modifier = Modifier.width(42.dp),
         )
@@ -183,6 +280,6 @@ private fun SearchResultRow(
                 color = Color(0xFFCDBFDB), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
         }
-        Text(if (focused) "SHOW IN GUIDE" else "SELECT", color = if (focused) Color.White else Color(0xFFCDBFDB), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+        Text(if (focused) "SHOW IN GUIDE" else "", color = if (focused) Color.White else Color(0xFFCDBFDB), fontSize = 11.sp, fontWeight = FontWeight.Bold)
     }
 }

@@ -24,6 +24,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -90,6 +91,14 @@ fun ClearHighlights(content: @Composable () -> Unit) = CompositionLocalProvider(
 class RowFocus(private var pending: String?) {
     fun returnTo(row: String) { pending = row }
     fun take(row: String): Boolean = (pending == row).also { if (it) pending = null }
+}
+
+/** Highlights this once it is on screen, which on a list can take a frame or two. */
+suspend fun FocusRequester.requestWhenReady() {
+    repeat(30) {
+        withFrameNanos { }
+        if (runCatching { requestFocus() }.isSuccess) return
+    }
 }
 
 /** One list row: title, optional detail, action label on the right, all vertically centred. */

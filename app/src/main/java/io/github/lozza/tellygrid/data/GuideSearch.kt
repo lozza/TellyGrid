@@ -36,16 +36,13 @@ fun searchGuide(
     if (needle.isBlank()) return emptyList()
 
     val matches = channels.flatMap { channel ->
+        val channelMatches = channel.name.contains(needle, ignoreCase = true) || channel.providerLabel.contains(needle, ignoreCase = true)
         channel.programmes.asSequence()
             .filter { it.endsAt > now }
             .filter { programme ->
-                listOf(
-                    programme.title,
-                    programme.synopsis,
-                    programme.episodeLabel.orEmpty(),
-                    channel.name,
-                    channel.providerLabel,
-                ).any { it.normalisedSearchText().contains(needle) }
+                channelMatches || programme.title.contains(needle, ignoreCase = true) ||
+                    programme.synopsis.contains(needle, ignoreCase = true) ||
+                    programme.episodeLabel?.contains(needle, ignoreCase = true) == true
             }
             .map { programme -> GuideSearchResult(channel, programme) }
             .toList()

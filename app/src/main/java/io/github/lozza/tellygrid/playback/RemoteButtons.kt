@@ -9,6 +9,7 @@ enum class ButtonDestination(val label: String) {
     APPS("Apps"),
     GUIDE("TV Guide"),
     FAVOURITES("Favourites"),
+    SEARCH("Search"),
     SETTINGS("Settings"),
 }
 
