@@ -79,6 +79,7 @@ import io.github.lozza.tellygrid.data.GuideReminder
 import io.github.lozza.tellygrid.data.GuideSettings
 import io.github.lozza.tellygrid.data.PlaybackTarget
 import io.github.lozza.tellygrid.data.Programme
+import io.github.lozza.tellygrid.data.ProgrammeAction
 import io.github.lozza.tellygrid.data.channelIndexForNumber
 import io.github.lozza.tellygrid.data.favouriteKeyForGuide
 import io.github.lozza.tellygrid.data.guideStripDates
@@ -86,6 +87,8 @@ import io.github.lozza.tellygrid.data.halfHourOf
 import io.github.lozza.tellygrid.data.isListed
 import io.github.lozza.tellygrid.data.isOnAt
 import io.github.lozza.tellygrid.data.opensDetailsAt
+import io.github.lozza.tellygrid.data.programmeActions
+import io.github.lozza.tellygrid.data.sameProgramme
 import io.github.lozza.tellygrid.data.timelineStartForGuideDate
 import kotlinx.coroutines.delay
 import java.time.Duration
@@ -131,6 +134,7 @@ fun GuideScreen(
     onProgrammeDetails: (GuideChannel, Programme) -> Unit,
     favouriteShowKeys: Set<String> = emptySet(),
     onToggleFavouriteShow: (GuideChannel, Programme) -> Unit = { _, _ -> },
+    onToggleReminder: (GuideChannel, Programme) -> Unit = { _, _ -> },
 ) {
     val now by rememberCurrentMinute()
     val moves = remember(channels, now) { GuideMoves(channels, now, guideWindowLength) }
@@ -197,12 +201,31 @@ fun GuideScreen(
         if (channel != null && programme != null) onProgrammeDetails(channel, programme)
     }
 
+    val actions = if (channel == null || cursor.onChannelName) emptyList() else programmeActions(
+        programme = programme,
+        now = now,
+        hasReminder = programme != null && settings.reminders.any { it.sameProgramme(GuideReminder.forProgramme(channel, programme)) },
+        onWatchlist = programme != null && favouriteKeyForGuide(programme.title) in favouriteShowKeys,
+    )
+    fun perform(action: ProgrammeAction) {
+        if (channel == null) return
+        when (action) {
+            ProgrammeAction.REMIND, ProgrammeAction.CANCEL_REMINDER -> programme?.let { onToggleReminder(channel, it) }
+            ProgrammeAction.ADD_TO_WATCHLIST, ProgrammeAction.REMOVE_FROM_WATCHLIST -> programme?.let { onToggleFavouriteShow(channel, it) }
+            ProgrammeAction.MORE -> openDetails()
+        }
+    }
+
     fun onGridKey(event: KeyEvent): Boolean {
+        if (isColouredButton(event.nativeKeyEvent.keyCode)) {
+            if (event.type == KeyEventType.KeyUp) actions.forKey(event.nativeKeyEvent.keyCode)?.let { perform(it) }
+            return true
+        }
         if (event.type == KeyEventType.KeyUp) {
             when (event.key) {
                 Key.Info, Key.Menu -> openDetails()
-                // The remote's Record button saves the selected show to Favourites, like Sky/Virgin.
-                Key.MediaRecord -> if (channel != null && programme != null) onToggleFavouriteShow(channel, programme)
+                // The Record button does the same as red, as it's the one people reach for.
+                Key.MediaRecord -> actions.forKey(android.view.KeyEvent.KEYCODE_PROG_RED)?.let { perform(it) }
                 else -> return false
             }
             return true
@@ -236,7 +259,7 @@ fun GuideScreen(
                 Spacer(Modifier.width(16.dp))
             }
         }
-        Column(Modifier.weight(1f).padding(start = 28.dp, end = 28.dp, bottom = 14.dp)) {
+        Column(Modifier.weight(1f).padding(start = 28.dp, end = 28.dp, bottom = 9.dp)) {
             ProgrammePanel(channel, programme, cursor.onChannelName, status, startingSoon, now)
             Spacer(Modifier.height(8.dp))
             Row(Modifier.fillMaxWidth().height(28.dp)) {
@@ -259,7 +282,8 @@ fun GuideScreen(
             // draws it, so there is no hunting for the nearest tile and nothing to get lost.
             BoxWithConstraints(
                 Modifier
-                    .fillMaxSize()
+                    .weight(1f)
+                    .fillMaxWidth()
                     .focusRequester(gridFocus)
                     .onFocusChanged { gridFocused = it.isFocused }
                     .dpadOkPress({ openSelected() }, { openDetails() })
@@ -305,6 +329,7 @@ fun GuideScreen(
                 }
                 if (typed.isNotEmpty()) TypedNumber(typed, channels, Modifier.align(Alignment.Center))
             }
+            ButtonBar(actions, Modifier.height(20.dp).padding(start = 8.dp, top = 5.dp))
         }
     }
 }
@@ -469,11 +494,11 @@ private fun ProgrammePanel(
     Row(
         Modifier
             .fillMaxWidth()
-            .height(94.dp)
+            .height(90.dp)
             .clip(RoundedCornerShape(5.dp))
             .background(PanelBackground),
     ) {
-        Column(Modifier.weight(1f).padding(start = 18.dp, end = 18.dp, top = 9.dp)) {
+        Column(Modifier.weight(1f).padding(start = 18.dp, end = 18.dp, top = 7.dp)) {
             Text(
                 text = if (onChannelName) channel?.name.orEmpty() else programme?.title ?: channel?.name.orEmpty(),
                 color = Paper,
@@ -606,7 +631,7 @@ private fun ChannelRow(
                     highlighted = active && !onChannelName && programme.id == selectedProgrammeId,
                     // Always the true length: a minimum width made short programmes cover the next one.
                     width = gridWidth * (to - from) - 2.dp,
-                    twoLines = height >= 44.dp,
+                    twoLines = height >= 41.dp,
                     startsEarlier = programme.startsAt < windowStart,
                     modifier = Modifier.offset(x = gridWidth * from + 2.dp).pointerInput(programme.id) {
                         detectTapGestures { onPicked(programme) }
@@ -702,8 +727,8 @@ private fun ProgrammeTile(
         val narrow = width < 80.dp
         Row {
             if (isFavourite) {
-                // Red record dot, as Sky/Virgin mark a show set to record.
-                Box(Modifier.padding(top = 3.dp, end = 5.dp).size(9.dp).clip(CircleShape).background(RecordDotRed))
+                // A red dot, to match the red button, for a show on the Watchlist. White when highlighted, as red on red would disappear.
+                Box(Modifier.padding(top = 3.dp, end = 5.dp).size(9.dp).clip(CircleShape).background(if (highlighted) Paper else RecordDotRed))
             }
             Text(
                 text = if (startsEarlier && !live && width > 110.dp) "‹ ${programme.title}" else programme.title,

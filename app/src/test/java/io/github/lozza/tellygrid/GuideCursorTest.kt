@@ -9,6 +9,8 @@ import io.github.lozza.tellygrid.data.ProviderId
 import io.github.lozza.tellygrid.data.ProviderRegistry
 import io.github.lozza.tellygrid.data.canWatch
 import io.github.lozza.tellygrid.data.channelIndexForNumber
+import io.github.lozza.tellygrid.data.ProgrammeAction
+import io.github.lozza.tellygrid.data.programmeActions
 import io.github.lozza.tellygrid.ui.topRowFor
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -132,5 +134,19 @@ class GuideCursorTest {
         assertEquals(4, topRowFor(selected = 5, firstRow = 5, rows = 4, channels = 10))
         assertEquals(6, topRowFor(selected = 9, firstRow = 5, rows = 4, channels = 10))
         assertEquals(0, topRowFor(selected = 1, firstRow = 0, rows = 4, channels = 2))
+    }
+
+    @Test
+    fun `coloured buttons only offer what works for that programme`() {
+        val now = at("21:10")
+        assertEquals(
+            listOf(ProgrammeAction.ADD_TO_WATCHLIST, ProgrammeAction.MORE),
+            programmeActions(show("ghosts", "21:00", "21:55"), now, onWatchlist = false, hasReminder = false),
+        )
+        assertEquals(
+            listOf(ProgrammeAction.REMOVE_FROM_WATCHLIST, ProgrammeAction.REMIND, ProgrammeAction.MORE),
+            programmeActions(show("news", "21:55", "22:40"), now, onWatchlist = true, hasReminder = false),
+        )
+        assertEquals(emptyList<ProgrammeAction>(), programmeActions(null, now, onWatchlist = false, hasReminder = false))
     }
 }

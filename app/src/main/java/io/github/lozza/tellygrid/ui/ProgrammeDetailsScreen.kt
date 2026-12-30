@@ -86,8 +86,8 @@ fun ProgrammeDetailsScreen(
                 }
             }
             DetailAction(label = detailWatchLabel(channel, programme, later = canRemind), primary = !canRemind, initialFocus = !canRemind, onClick = onWatch)
-            // The "record" option: saves this show (any airing of it) to the Favourites tab.
-            DetailAction(label = if (isFavouriteShow) "REMOVE FROM FAVOURITES" else "● ADD TO FAVOURITES", onClick = onToggleFavouriteShow)
+            // Saves this show (any airing of it) to the Watchlist.
+            DetailAction(label = if (isFavouriteShow) "REMOVE FROM WATCHLIST" else "● ADD TO WATCHLIST", onClick = onToggleFavouriteShow)
             DetailAction(label = if (isFavourite) "UNFAVOURITE CHANNEL" else "FAVOURITE CHANNEL", onClick = onToggleFavourite)
             DetailAction(label = "HIDE CHANNEL", onClick = onHideChannel)
         }

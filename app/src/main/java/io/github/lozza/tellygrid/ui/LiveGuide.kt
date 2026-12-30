@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.sp
 import io.github.lozza.tellygrid.data.GuideChannel
 import io.github.lozza.tellygrid.data.GuideCursor
 import io.github.lozza.tellygrid.data.Programme
+import io.github.lozza.tellygrid.data.ProgrammeAction
 import io.github.lozza.tellygrid.data.isListed
 import io.github.lozza.tellygrid.data.isOnAt
 import java.time.Duration
@@ -58,6 +59,7 @@ internal fun LiveGuide(
     playingId: String?,
     hasReminder: (GuideChannel, Programme) -> Boolean,
     favouriteShowKeys: Set<String>,
+    actions: List<ProgrammeAction>,
     modifier: Modifier,
 ) {
     val selectedIndex = channels.indexOfFirst { it.id == cursor.channelId }.coerceAtLeast(0)
@@ -68,7 +70,7 @@ internal fun LiveGuide(
     SideEffect { firstRow = topRow }
     val rowHeight = 44.dp
 
-    Column(modifier.fillMaxWidth().background(OverPicture).padding(start = 28.dp, end = 28.dp, top = 48.dp, bottom = 22.dp)) {
+    Column(modifier.fillMaxWidth().background(OverPicture).padding(start = 28.dp, end = 28.dp, top = 44.dp, bottom = 14.dp)) {
         Row(Modifier.height(86.dp)) {
             Column(Modifier.weight(1f).padding(end = 24.dp)) {
                 Text(
@@ -130,19 +132,19 @@ internal fun LiveGuide(
                 playingId = playingId,
             )
         }
+        ButtonBar(actions, Modifier.height(28.dp).padding(start = 8.dp, top = 8.dp))
     }
 }
 
 /** What's on now and next, along the bottom for a few seconds after changing channel. */
 @Composable
-internal fun ChannelBanner(number: Int, channel: GuideChannel?, now: Instant, modifier: Modifier) {
+internal fun ChannelBanner(number: Int, channel: GuideChannel?, now: Instant, actions: List<ProgrammeAction>, modifier: Modifier) {
     val listed = channel?.programmes.orEmpty().filter { it.isListed && it.hasTimes }
     val programme = listed.firstOrNull { it.isOnAt(now) }
     val next = listed.filter { it.startsAt.isAfter(now) }.take(2)
     val logo by rememberRemoteImage(channel?.logoUri, maxWidth = 160)
-    Row(
-        modifier.fillMaxWidth().background(OverPicture).padding(start = 50.dp, end = 50.dp, top = 60.dp, bottom = 34.dp).height(104.dp),
-    ) {
+    Column(modifier.fillMaxWidth().background(OverPicture).padding(start = 50.dp, end = 50.dp, top = 60.dp, bottom = 26.dp)) {
+    Row(Modifier.height(104.dp)) {
         Column(Modifier.width(150.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("$number", color = Purple, fontSize = 30.sp, lineHeight = 34.sp, fontWeight = FontWeight.Black, maxLines = 1)
@@ -182,9 +184,12 @@ internal fun ChannelBanner(number: Int, channel: GuideChannel?, now: Instant, mo
                     modifier = Modifier.padding(bottom = 7.dp),
                 )
             }
-            Spacer(Modifier.weight(1f))
-            Text("Press OK for the guide", color = ScreenMuted, fontSize = 12.sp)
         }
+    }
+    Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        ButtonBar(actions, Modifier.padding(start = 150.dp).weight(1f))
+        Text("OK for the guide", color = ScreenPaper, fontSize = 11.sp, lineHeight = 13.sp, fontWeight = FontWeight.Bold)
+    }
     }
 }
 

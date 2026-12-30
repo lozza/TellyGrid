@@ -35,7 +35,7 @@ On the reference Philips TV, the manufacturer BBC and ITV wrappers rejected the 
 ## Launcher and updates
 
 - **Home button and remote mapping.** The optional accessibility service handles the Home key and eligible buttons the player maps. Players can skip setup and return through **Settings → Home button**. Mapped buttons use the same service. Which buttons the TV passes through still depends on the device. [Home button setup](../README.md#setup)
-- **Favourites and Apps.** Favourites are stored under `favourite_shows_v1`. Guide favourites match by title. The Apps screen listens for install, update and removal events. Remote shortcuts and app-list refresh still need a pass on the 8.4 APK.
+- **Watchlist and Apps.** The Watchlist page was called Favourites before 0.8.8, and the code still calls it that. Shows are stored under `favourite_shows_v1`. Guide shows match by title. `data/ProgrammeActions.kt` decides what the coloured buttons offer and `ui/ButtonBar.kt` draws them. The Apps screen listens for install, update and removal events. Remote shortcuts and app-list refresh still need a pass on the 8.4 APK.
 - **Updates.** `AppUpdater.kt` reads published GitHub releases with an APK asset and hands a selected update to Android's installer. The release parser has unit tests. End-to-end installation from an older build to the 8.4 APK is still unrecorded. Android needs permission to install from TellyGrid and a compatible signing key.
 
 ## Guide design and source files
@@ -50,7 +50,7 @@ The wireframe describes the intended remote navigation and playback flow. Use th
 | App discovery and handoff | `playback/TvAppDiscovery.kt`, `playback/AppHandoffLauncher.kt`, `ui/ProviderSetupScreen.kt` |
 | Tuner and player | `playback/NativeTvChannelLauncher.kt`, `ui/NativeTvPlayerScreen.kt`, `ui/LiveGuide.kt` |
 | Home setup and shortcuts | `playback/HomeOverrideAccessibilityService.kt`, `ui/WelcomeScreen.kt`, `ui/HomeOverrideSetupScreen.kt`, `ui/RemoteButtonsScreen.kt` |
-| Home, Apps and Favourites pages | `ui/LauncherScreens.kt`, `ui/AppIcons.kt`, `ui/RemoteImage.kt` |
+| Home, Apps and Watchlist pages | `ui/LauncherScreens.kt`, `ui/AppIcons.kt`, `ui/RemoteImage.kt` |
 | Guide, favourites and updates | `ui/GuideScreen.kt`, `data/GuideCursor.kt`, `data/FavouriteShows.kt`, `update/AppUpdater.kt` |
 
 The Guide is a single focusable grid. `data/GuideCursor.kt` decides where each press goes and `ui/GuideScreen.kt` draws it, so adding a key or changing how the arrows behave starts in the first of those. By default the Guide leaves out channels this TV has no way of opening. **Guide preferences → Channels to show** brings them back. Live TV draws the same grid, four channels high, over the picture. It lists only channels the tuner can open, because TellyGrid can't draw over the picture in other apps.

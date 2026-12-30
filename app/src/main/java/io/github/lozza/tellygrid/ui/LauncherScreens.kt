@@ -93,6 +93,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -943,7 +944,7 @@ private fun RotatingHero(
                 if (slide.favourite?.let { it.key in favouriteKeys } == true) {
                     Spacer(Modifier.width(12.dp))
                     RecordDot()
-                    Text("IN FAVOURITES", color = LauncherPaper, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp, modifier = Modifier.padding(start = 6.dp))
+                    Text("ON YOUR WATCHLIST", color = LauncherPaper, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp, modifier = Modifier.padding(start = 6.dp))
                 }
             }
             Spacer(Modifier.height(12.dp))
@@ -1151,7 +1152,9 @@ private fun SectionHeading(title: String, subtitle: String = "") {
 }
 
 /** The pages in the main menu, in the order they appear. */
-enum class TopPage { HOME, APPS, GUIDE, FAVOURITES, SEARCH, SETTINGS }
+enum class TopPage(val label: String) {
+    HOME("HOME"), APPS("APPS"), GUIDE("GUIDE"), FAVOURITES("WATCHLIST"), SEARCH("SEARCH"), SETTINGS("SETTINGS")
+}
 
 /**
  * Logo, main menu and clock, the same on every page so the menu never moves. [extras] sit beside
@@ -1179,7 +1182,7 @@ internal fun TopMenu(
             // Coming up to the menu lands on the page you're on, not whichever name is nearest.
             Row(Modifier.focusProperties { enter = { if (it == FocusDirection.Up || it == FocusDirection.Down) current else FocusRequester.Default } }.focusGroup()) { TopPage.entries.forEach { item ->
                 LauncherNavItem(
-                    item.name,
+                    item.label,
                     selected = item == page,
                     modifier = if (item == page) Modifier.focusRequester(current) else Modifier,
                     badge = item == TopPage.SETTINGS && io.github.lozza.tellygrid.update.AppUpdater.availableUpdate != null,
@@ -1217,7 +1220,11 @@ private fun LauncherNavItem(label: String, selected: Boolean = false, modifier: 
     var focused by remember { mutableStateOf(false) }
     Column(modifier = modifier.homeFocusKey(focusKey).padding(horizontal = 13.dp).onFocusChanged { focused = it.isFocused }.clickable(onClick = onClick).focusable()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(label, color = if (selected || focused) LauncherPaper else LauncherMuted, fontSize = 12.sp, fontWeight = if (selected || focused) FontWeight.Bold else FontWeight.Normal, modifier = Modifier.padding(vertical = 7.dp))
+            Box {
+                // Keeps room for the bold name, so the others don't shuffle along as you move.
+                Text(label, color = Color.Transparent, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(vertical = 7.dp).clearAndSetSemantics { })
+                Text(label, color = if (selected || focused) LauncherPaper else LauncherMuted, fontSize = 12.sp, fontWeight = if (selected || focused) FontWeight.Bold else FontWeight.Normal, modifier = Modifier.padding(vertical = 7.dp))
+            }
             // A new version is waiting in Settings.
             if (badge) Box(Modifier.padding(start = 5.dp).size(7.dp).clip(CircleShape).background(LauncherPink))
         }
@@ -1345,7 +1352,7 @@ private fun RecordDot(modifier: Modifier = Modifier) {
 
 /** A box of choices over the page, for whatever OK was held on. */
 @Composable
-private fun ActionsDialog(
+internal fun ActionsDialog(
     title: String,
     onDismiss: () -> Unit,
     label: String? = null,
@@ -1388,9 +1395,9 @@ private fun FavouriteActionsDialog(
         title = action.show.title,
         onDismiss = onDismiss,
         label = action.show.subtitle,
-        message = if (isFavourite) "Saved in Favourites." else "Add it to Favourites to find it again from the top menu.",
+        message = if (isFavourite) "It's on your Watchlist." else "Add it to your Watchlist to find it again from the top menu.",
     ) {
-        DialogButton(if (isFavourite) "REMOVE FROM FAVOURITES" else "ADD TO FAVOURITES", recordDot = !isFavourite, initialFocus = true) {
+        DialogButton(if (isFavourite) "REMOVE FROM WATCHLIST" else "ADD TO WATCHLIST", recordDot = !isFavourite, initialFocus = true) {
             onToggle()
             onDismiss()
         }
@@ -1403,7 +1410,7 @@ private fun FavouriteActionsDialog(
 }
 
 @Composable
-private fun DialogButton(label: String, recordDot: Boolean = false, initialFocus: Boolean = false, onClick: () -> Unit) {
+internal fun DialogButton(label: String, recordDot: Boolean = false, initialFocus: Boolean = false, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     val requester = remember { FocusRequester() }
     if (initialFocus) LaunchedEffect(Unit) { delay(50); runCatching { requester.requestFocus() } }
@@ -1504,8 +1511,8 @@ fun LauncherFavouritesScreen(
                     }
                     Spacer(Modifier.height(10.dp))
                     Text(
-                        "Spotted something you want to watch, or a show you love? Hold OK on it (or press Record on your remote) " +
-                            "on Home or in the Guide, then pick Add to Favourites. You'll find it here, along with any reminders you set.",
+                        "Spotted something you want to watch? Press the red button on it in the Guide, or hold OK on it on Home. " +
+                            "You'll find it here, along with any reminders you set.",
                         color = LauncherMuted, fontSize = 14.sp, lineHeight = 20.sp,
                     )
                 }

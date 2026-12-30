@@ -40,10 +40,14 @@ import io.github.lozza.tellygrid.data.GuideCursor
 import io.github.lozza.tellygrid.data.GuideMoves
 import io.github.lozza.tellygrid.data.GuideReminder
 import io.github.lozza.tellygrid.data.Programme
+import io.github.lozza.tellygrid.data.ProgrammeAction
 import io.github.lozza.tellygrid.data.channelIndexForNumber
+import io.github.lozza.tellygrid.data.favouriteKeyForGuide
 import io.github.lozza.tellygrid.data.freeviewNumber
 import io.github.lozza.tellygrid.data.halfHourOf
 import io.github.lozza.tellygrid.data.isListed
+import io.github.lozza.tellygrid.data.isOnAt
+import io.github.lozza.tellygrid.data.programmeActions
 import io.github.lozza.tellygrid.data.sameProgramme
 import io.github.lozza.tellygrid.playback.NativeTvChannel
 import kotlinx.coroutines.delay
@@ -119,6 +123,38 @@ fun NativeTvPlayerScreen(
         }
     }
 
+    // The coloured buttons are for what is highlighted, or for what's being watched.
+    val aboutChannel = if (guideOpen) moves.channel(cursor) else guideChannel
+    val aboutProgramme = if (guideOpen) moves.programme(cursor) else guideChannel?.programmes?.firstOrNull { it.isListed && it.isOnAt(now) }
+    val actions = if (aboutChannel == null) emptyList() else programmeActions(
+        programme = aboutProgramme,
+        now = now,
+        hasReminder = aboutProgramme != null && reminders.any { it.sameProgramme(GuideReminder.forProgramme(aboutChannel, aboutProgramme)) },
+        onWatchlist = aboutProgramme != null && favouriteKeyForGuide(aboutProgramme.title) in favouriteShowKeys,
+    )
+    var showOptions by remember { mutableStateOf(false) }
+    fun perform(action: ProgrammeAction) {
+        if (aboutChannel == null) return
+        // So the change can be seen on the bar.
+        if (!guideOpen) bannerRequests++
+        when (action) {
+            ProgrammeAction.REMIND, ProgrammeAction.CANCEL_REMINDER -> aboutProgramme?.let { onToggleReminder(aboutChannel, it) }
+            ProgrammeAction.ADD_TO_WATCHLIST, ProgrammeAction.REMOVE_FROM_WATCHLIST -> aboutProgramme?.let { onToggleFavouriteShow(aboutChannel, it) }
+            ProgrammeAction.MORE -> showOptions = true
+        }
+    }
+    if (showOptions && aboutChannel != null) ActionsDialog(
+        title = aboutProgramme?.title ?: aboutChannel.name,
+        label = aboutChannel.name,
+        onDismiss = { showOptions = false },
+    ) {
+        val offered = actions.filter { it != ProgrammeAction.MORE }
+        offered.forEachIndexed { index, action ->
+            DialogButton(action.label.uppercase(), initialFocus = index == 0) { showOptions = false; perform(action) }
+        }
+        DialogButton("CANCEL", initialFocus = offered.isEmpty()) { showOptions = false }
+    }
+
     var typed by remember { mutableStateOf("") }
     fun goToTyped() {
         val index = typed.toIntOrNull()?.let { channelIndexForNumber(channels, it) }
@@ -137,6 +173,7 @@ fun NativeTvPlayerScreen(
         }
     }
 
+    var okHeld by remember { mutableStateOf(false) }
     fun onKey(event: KeyEvent): Boolean {
         val released = event.nativeKeyEvent.action == AndroidKeyEvent.ACTION_UP
         presses++
@@ -146,6 +183,23 @@ fun NativeTvPlayerScreen(
         }
         val code = event.nativeKeyEvent.keyCode
         val isOk = code == AndroidKeyEvent.KEYCODE_DPAD_CENTER || code == AndroidKeyEvent.KEYCODE_ENTER || code == AndroidKeyEvent.KEYCODE_NUMPAD_ENTER
+        if (isColouredButton(code)) {
+            if (released) actions.forKey(code)?.let { perform(it) }
+            return true
+        }
+        // Held down, OK gives the options for a remote without coloured buttons.
+        if (isOk && !released) {
+            if (event.nativeKeyEvent.repeatCount == 0) okHeld = false
+            else if (!okHeld) {
+                okHeld = true
+                showOptions = true
+            }
+            return true
+        }
+        if (isOk && okHeld) {
+            okHeld = false
+            return true
+        }
         if (guideOpen) {
             // These move while held, as in the Guide.
             val to = when (code) {
@@ -171,11 +225,8 @@ fun NativeTvPlayerScreen(
             code == AndroidKeyEvent.KEYCODE_CHANNEL_DOWN || !guideOpen && code == AndroidKeyEvent.KEYCODE_DPAD_UP -> ({ onChangeChannel(-1) })
             !guideOpen && (code == AndroidKeyEvent.KEYCODE_DPAD_LEFT || code == AndroidKeyEvent.KEYCODE_DPAD_RIGHT) -> ({ openGuide() })
             code == AndroidKeyEvent.KEYCODE_INFO -> ({ if (guideOpen) guideOpen = false; bannerRequests++ })
-            guideOpen && code == AndroidKeyEvent.KEYCODE_MEDIA_RECORD -> ({
-                val chosen = moves.channel(cursor)
-                val programme = moves.programme(cursor)
-                if (chosen != null && programme != null && programme.isListed) onToggleFavouriteShow(chosen, programme)
-            })
+            // The Record button does the same as red, as it's the one people reach for.
+            code == AndroidKeyEvent.KEYCODE_MEDIA_RECORD -> ({ actions.forKey(AndroidKeyEvent.KEYCODE_PROG_RED)?.let { perform(it) } })
             else -> return guideOpen && code in GUIDE_KEYS
         }
         // On release, so holding a button doesn't race through the channels.
@@ -274,8 +325,9 @@ fun NativeTvPlayerScreen(
             playingId = guideChannel?.id,
             hasReminder = { chosen, programme -> reminders.any { it.sameProgramme(GuideReminder.forProgramme(chosen, programme)) } },
             favouriteShowKeys = favouriteShowKeys,
+            actions = actions,
             modifier = Modifier.align(Alignment.BottomCenter),
-        ) else if (showBanner) ChannelBanner(channel.lcn, guideChannel, now, Modifier.align(Alignment.BottomCenter))
+        ) else if (showBanner) ChannelBanner(channel.lcn, guideChannel, now, actions, Modifier.align(Alignment.BottomCenter))
         if (typed.isNotEmpty()) TypedNumber(typed, channels, Modifier.align(Alignment.Center))
     }
 }

@@ -301,14 +301,16 @@ fun UnifiedGuideApp(
         }
     }
 
-    // Asking the TV about every channel takes a moment, so it's done off to the side once live TV starts.
+    // Which channels the TV really has. Asking about them all takes a moment, so it's done off to
+    // the side each time live TV starts.
     val watchingLive = nativeChannel != null
-    val tunerChannels by produceState(emptyList<GuideChannel>(), watchingLive, channels, guideSettings.hiddenChannelIds) {
+    val freeviewNumbers = remember(channels) { channels.mapNotNull { it.freeviewNumber }.toSet() }
+    val tunedNumbers by produceState(emptySet<Int>(), watchingLive, freeviewNumbers) {
         if (!watchingLive) return@produceState
-        value = withContext(Dispatchers.IO) {
-            channels.filter { it.id !in guideSettings.hiddenChannelIds && it.freeviewNumber?.let(onResolveNativeChannel) != null }
-                .sortedBy { it.freeviewNumber }
-        }
+        value = withContext(Dispatchers.IO) { freeviewNumbers.filterTo(mutableSetOf()) { onResolveNativeChannel(it) != null } }
+    }
+    val tunerChannels = remember(channels, tunedNumbers, guideSettings.hiddenChannelIds) {
+        channels.filter { it.id !in guideSettings.hiddenChannelIds && it.freeviewNumber in tunedNumbers }.sortedBy { it.freeviewNumber }
     }
 
     fun watchNativeChannel(channel: GuideChannel) {
@@ -543,6 +545,7 @@ fun UnifiedGuideApp(
                     onOpenPage = ::open,
                     favouriteShowKeys = favouriteKeys,
                     onToggleFavouriteShow = { channel, programme -> onFavouriteShowChanged(programme.asFavourite(channel)) },
+                    onToggleReminder = { channel, programme -> onReminderChanged(GuideReminder.forProgramme(channel, programme)) },
                     refreshing = guideRefreshing,
                     onRefresh = onRefreshGuide,
                     onOpenFilter = { showingFilter = true },

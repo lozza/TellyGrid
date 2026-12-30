@@ -8,7 +8,7 @@ enum class ButtonDestination(val label: String) {
     HOME("Home"),
     APPS("Apps"),
     GUIDE("TV Guide"),
-    FAVOURITES("Favourites"),
+    FAVOURITES("Watchlist"),
     SEARCH("Search"),
     SETTINGS("Settings"),
 }
@@ -67,9 +67,12 @@ object RemoteButtons {
 
     /** What a button already does inside TellyGrid, which a mapping would replace. */
     private val IN_APP_USES = mapOf(
-        KeyEvent.KEYCODE_MEDIA_RECORD to "Record also adds favourites in TellyGrid",
+        KeyEvent.KEYCODE_MEDIA_RECORD to "Record also adds to your Watchlist in TellyGrid",
         KeyEvent.KEYCODE_INFO to "Info also opens programme options in TellyGrid",
         KeyEvent.KEYCODE_MENU to "Menu also opens options in TellyGrid",
+        KeyEvent.KEYCODE_PROG_RED to "Red also adds to your Watchlist in the Guide",
+        KeyEvent.KEYCODE_PROG_GREEN to "Green also sets reminders in the Guide",
+        KeyEvent.KEYCODE_PROG_BLUE to "Blue also opens options in the Guide",
     )
 
     fun canRemap(keyCode: Int): Boolean = keyCode !in RESERVED && !isDigit(keyCode)
