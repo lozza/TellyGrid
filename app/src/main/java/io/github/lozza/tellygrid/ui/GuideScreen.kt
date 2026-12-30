@@ -106,11 +106,11 @@ private val FocusGone = Color(0xFFD92A4C)
 private val Live = Color(0xFFFFB52E)
 private val RecordDotRed = Color(0xFFE8173A)
 private val TileShape = RoundedCornerShape(3.dp)
-private val stationWidth = 200.dp
-private val rowGap = 3.dp
-private val windowLength: Duration = Duration.ofHours(2)
+internal val stationWidth = 200.dp
+internal val rowGap = 3.dp
+internal val guideWindowLength: Duration = Duration.ofHours(2)
 private val zone: ZoneId = ZoneId.systemDefault()
-private val timeFormatter = DateTimeFormatter.ofPattern("HH:mm").withZone(zone)
+internal val guideTimeFormat = DateTimeFormatter.ofPattern("HH:mm").withZone(zone)
 private val dayFormatter = DateTimeFormatter.ofPattern("EEE d")
 
 @Composable
@@ -133,7 +133,7 @@ fun GuideScreen(
     onToggleFavouriteShow: (GuideChannel, Programme) -> Unit = { _, _ -> },
 ) {
     val now by rememberCurrentMinute()
-    val moves = remember(channels, now) { GuideMoves(channels, now, windowLength) }
+    val moves = remember(channels, now) { GuideMoves(channels, now, guideWindowLength) }
     var moved by remember(position) {
         val start = position.windowStartEpochMillis?.let(Instant::ofEpochMilli) ?: halfHourOf(now)
         mutableStateOf(GuideCursor(start, position.channelId, position.programmeId, aim = maxOf(start, now)))
@@ -164,12 +164,7 @@ fun GuideScreen(
     DisposableEffect(position) { onDispose { position.firstRow = firstRow } }
     val rows = if (settings.density == GuideDensity.COMPACT) 9 else 7
     val selectedIndex = moves.channelIndex(cursor)
-    // Scrolls by whole channels, keeping one more in view beyond the highlighted one.
-    val topRow = when {
-        selectedIndex <= firstRow -> selectedIndex - 1
-        selectedIndex >= firstRow + rows - 1 -> selectedIndex - rows + 2
-        else -> firstRow
-    }.coerceIn(0, (channels.size - rows).coerceAtLeast(0))
+    val topRow = topRowFor(selectedIndex, firstRow, rows, channels.size)
     SideEffect { firstRow = topRow }
     LaunchedEffect(Unit) { gridFocus.requestWhenReady() }
 
@@ -224,8 +219,8 @@ fun GuideScreen(
             Key.DirectionUp -> if (!go(moves.vertical(cursor, -1))) runCatching { dayFocus.requestFocus() }
             Key.ChannelUp, Key.PageUp -> go(moves.vertical(cursor, -(rows - 1)))
             Key.ChannelDown, Key.PageDown -> go(moves.vertical(cursor, rows - 1))
-            Key.MediaFastForward -> go(moves.toTime(cursor, cursor.windowStart.plus(windowLength)))
-            Key.MediaRewind -> go(moves.toTime(cursor, cursor.windowStart.minus(windowLength)))
+            Key.MediaFastForward -> go(moves.toTime(cursor, cursor.windowStart.plus(guideWindowLength)))
+            Key.MediaRewind -> go(moves.toTime(cursor, cursor.windowStart.minus(guideWindowLength)))
             else -> return false
         }
         // Handled even when there is nowhere to go, or the highlight would jump somewhere else.
@@ -275,7 +270,7 @@ fun GuideScreen(
                         contentDescription = listOfNotNull(
                             channel?.name,
                             programme?.title,
-                            programme?.takeIf { it.hasTimes }?.let { timeFormatter.format(it.startsAt) },
+                            programme?.takeIf { it.hasTimes }?.let { guideTimeFormat.format(it.startsAt) },
                         ).joinToString(", ").ifEmpty { "TV guide" }
                     },
             ) {
@@ -293,41 +288,19 @@ fun GuideScreen(
                                 go(GuideCursor(cursor.windowStart, picked.id, chosen.id, aim = maxOf(chosen.startsAt, cursor.windowStart)))
                             }
                         }
-                        // The channels just off the top and bottom are drawn up while nothing else is
-                        // happening, so the press that brings one on screen only has to show it.
-                        var restedAt by remember { mutableIntStateOf(-1) }
-                        LaunchedEffect(topRow, channels, rows) {
-                            delay(60)
-                            restedAt = topRow
-                        }
-                        val drawn = remember(topRow, restedAt, rows, channels.size) {
-                            val waiting = if (restedAt < 0) emptyList() else listOf(restedAt - 1, restedAt + rows)
-                            (waiting + (topRow until topRow + rows)).filter { it in channels.indices }.distinct().sorted()
-                        }
-                        Box(Modifier.fillMaxSize().clipToBounds()) {
-                            drawn.forEach { index ->
-                                val item = channels[index]
-                                key(item.id) {
-                                    val selected = index == selectedIndex
-                                    // Only the row being left and the row being entered have anything to redraw.
-                                    Box(Modifier.offset(y = (rowHeight + rowGap) * (index - topRow))) {
-                                        ChannelRow(
-                                            channel = item,
-                                            windowStart = cursor.windowStart,
-                                            now = now,
-                                            height = rowHeight,
-                                            gridWidth = gridWidth,
-                                            selected = selected,
-                                            selectedProgrammeId = if (selected) cursor.programmeId else null,
-                                            onChannelName = selected && cursor.onChannelName,
-                                            active = selected && gridFocused,
-                                            favouriteShowKeys = favouriteShowKeys,
-                                            onPicked = { chosen -> pick(item, chosen) },
-                                        )
-                                    }
-                                }
-                            }
-                        }
+                        ChannelGrid(
+                            channels = channels,
+                            cursor = cursor,
+                            selectedIndex = selectedIndex,
+                            topRow = topRow,
+                            rows = rows,
+                            now = now,
+                            rowHeight = rowHeight,
+                            gridWidth = gridWidth,
+                            active = gridFocused,
+                            favouriteShowKeys = favouriteShowKeys,
+                            onPicked = { item, chosen -> pick(item, chosen) },
+                        )
                     }
                 }
                 if (typed.isNotEmpty()) TypedNumber(typed, channels, Modifier.align(Alignment.Center))
@@ -336,7 +309,69 @@ fun GuideScreen(
     }
 }
 
-private val KeyEvent.typedDigit: Char?
+/** Scrolls by whole channels, keeping one more in view beyond the highlighted one. */
+internal fun topRowFor(selected: Int, firstRow: Int, rows: Int, channels: Int): Int = when {
+    selected <= firstRow -> selected - 1
+    selected >= firstRow + rows - 1 -> selected - rows + 2
+    else -> firstRow
+}.coerceIn(0, (channels - rows).coerceAtLeast(0))
+
+/** The channels and what's on them, for the Guide and for the smaller one over live TV. */
+@Composable
+internal fun ChannelGrid(
+    channels: List<GuideChannel>,
+    cursor: GuideCursor,
+    selectedIndex: Int,
+    topRow: Int,
+    rows: Int,
+    now: Instant,
+    rowHeight: Dp,
+    gridWidth: Dp,
+    active: Boolean,
+    favouriteShowKeys: Set<String>,
+    onPicked: (GuideChannel, Programme) -> Unit,
+    /** The channel being watched, which gets a mark beside its number. */
+    playingId: String? = null,
+) {
+    // The channels just off the top and bottom are drawn up while nothing else is
+    // happening, so the press that brings one on screen only has to show it.
+    var restedAt by remember { mutableIntStateOf(-1) }
+    LaunchedEffect(topRow, channels, rows) {
+        delay(60)
+        restedAt = topRow
+    }
+    val drawn = remember(topRow, restedAt, rows, channels.size) {
+        val waiting = if (restedAt < 0) emptyList() else listOf(restedAt - 1, restedAt + rows)
+        (waiting + (topRow until topRow + rows)).filter { it in channels.indices }.distinct().sorted()
+    }
+    Box(Modifier.fillMaxSize().clipToBounds()) {
+        drawn.forEach { index ->
+            val item = channels[index]
+            key(item.id) {
+                val selected = index == selectedIndex
+                // Only the row being left and the row being entered have anything to redraw.
+                Box(Modifier.offset(y = (rowHeight + rowGap) * (index - topRow))) {
+                    ChannelRow(
+                        channel = item,
+                        windowStart = cursor.windowStart,
+                        now = now,
+                        height = rowHeight,
+                        gridWidth = gridWidth,
+                        selected = selected,
+                        selectedProgrammeId = if (selected) cursor.programmeId else null,
+                        onChannelName = selected && cursor.onChannelName,
+                        active = selected && active,
+                        playing = item.id == playingId,
+                        favouriteShowKeys = favouriteShowKeys,
+                        onPicked = { chosen -> onPicked(item, chosen) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+internal val KeyEvent.typedDigit: Char?
     get() = when (val code = nativeKeyEvent.keyCode) {
         in android.view.KeyEvent.KEYCODE_0..android.view.KeyEvent.KEYCODE_9 -> '0' + (code - android.view.KeyEvent.KEYCODE_0)
         in android.view.KeyEvent.KEYCODE_NUMPAD_0..android.view.KeyEvent.KEYCODE_NUMPAD_9 -> '0' + (code - android.view.KeyEvent.KEYCODE_NUMPAD_0)
@@ -356,7 +391,7 @@ private fun GridMessage(title: String, detail: String?) {
 }
 
 @Composable
-private fun TypedNumber(typed: String, channels: List<GuideChannel>, modifier: Modifier) {
+internal fun TypedNumber(typed: String, channels: List<GuideChannel>, modifier: Modifier) {
     val match = remember(typed, channels) { typed.toIntOrNull()?.let { number -> channels.firstOrNull { it.number == number } } }
     Row(
         modifier
@@ -452,7 +487,7 @@ private fun ProgrammePanel(
                 if (channel != null) Text(
                     text = if (onChannelName) listOfNotNull("Number ${channel.number}", channel.providerLabel.takeIf { it != channel.name }).joinToString("  ·  ") else listOfNotNull(
                         channel.name,
-                        programme?.takeIf { it.hasTimes }?.let { "${timeFormatter.format(it.startsAt)} to ${timeFormatter.format(it.endsAt)}" },
+                        programme?.takeIf { it.hasTimes }?.let { "${guideTimeFormat.format(it.startsAt)} to ${guideTimeFormat.format(it.endsAt)}" },
                         programme?.takeIf { it.hasTimes && it.isOnAt(now) }?.let { minutesLeft(it, now) },
                     ).joinToString("  ·  "),
                     color = Signal,
@@ -476,14 +511,14 @@ private fun ProgrammePanel(
                 maxLines = if (startingSoon != null || status != null) 1 else 2,
                 overflow = TextOverflow.Ellipsis,
             )
-            val note = startingSoon?.let { "Your reminder: ${it.programmeTitle} is on ${it.channelName} at ${timeFormatter.format(Instant.ofEpochMilli(it.startsAtEpochMillis))}" } ?: status
+            val note = startingSoon?.let { "Your reminder: ${it.programmeTitle} is on ${it.channelName} at ${guideTimeFormat.format(Instant.ofEpochMilli(it.startsAtEpochMillis))}" } ?: status
             if (note != null) Text(note, color = Live, fontSize = 11.sp, lineHeight = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         ProgrammeArtwork(programme?.imageUri, channel?.logoUri, if (onChannelName) "CHANNEL OPTIONS  ›" else actionLabel(channel, programme, now))
     }
 }
 
-private fun minutesLeft(programme: Programme, now: Instant): String {
+internal fun minutesLeft(programme: Programme, now: Instant): String {
     val minutes = Duration.between(now, programme.endsAt).toMinutes()
     return if (minutes < 1) "ending now" else if (minutes < 60) "$minutes min left" else "${minutes / 60}h ${minutes % 60}m left"
 }
@@ -517,12 +552,12 @@ private fun ProgrammeArtwork(imageUri: String?, logoUri: String?, action: String
 }
 
 @Composable
-private fun TimeLabels(windowStart: Instant, now: Instant) {
+internal fun TimeLabels(windowStart: Instant, now: Instant) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val nowAt = windowFraction(now, windowStart)
         repeat(4) { index ->
             Text(
-                text = timeFormatter.format(windowStart.plusSeconds(index * 1800L)),
+                text = guideTimeFormat.format(windowStart.plusSeconds(index * 1800L)),
                 color = if (index == 0) Paper else Muted,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Bold,
@@ -535,7 +570,7 @@ private fun TimeLabels(windowStart: Instant, now: Instant) {
 
 /** How far across the grid [time] is, or null when it isn't on screen. */
 private fun windowFraction(time: Instant, windowStart: Instant): Float? =
-    (Duration.between(windowStart, time).toMillis() / windowLength.toMillis().toFloat()).takeIf { it in 0f..1f }
+    (Duration.between(windowStart, time).toMillis() / guideWindowLength.toMillis().toFloat()).takeIf { it in 0f..1f }
 
 @Composable
 private fun ChannelRow(
@@ -548,15 +583,16 @@ private fun ChannelRow(
     selectedProgrammeId: String?,
     onChannelName: Boolean,
     active: Boolean,
+    playing: Boolean,
     favouriteShowKeys: Set<String>,
     onPicked: (Programme) -> Unit,
 ) {
     val visible = remember(channel, windowStart) {
-        val end = windowStart.plus(windowLength)
+        val end = windowStart.plus(guideWindowLength)
         channel.programmes.filter { it.endsAt > windowStart && it.startsAt < end }
     }
     Row(Modifier.fillMaxWidth().height(height)) {
-        ChannelName(channel, selected, highlighted = active && onChannelName)
+        ChannelName(channel, selected, highlighted = active && onChannelName, playing = playing)
         Box(Modifier.width(gridWidth).fillMaxHeight()) {
             visible.forEach { programme -> key(programme.id) {
                 val from = windowFraction(programme.startsAt, windowStart) ?: 0f
@@ -590,7 +626,7 @@ private fun ChannelRow(
 }
 
 @Composable
-private fun ChannelName(channel: GuideChannel, selected: Boolean, highlighted: Boolean) {
+private fun ChannelName(channel: GuideChannel, selected: Boolean, highlighted: Boolean, playing: Boolean) {
     val logo by rememberRemoteImage(channel.logoUri, maxWidth = 160)
     Row(
         modifier = Modifier
@@ -598,6 +634,7 @@ private fun ChannelName(channel: GuideChannel, selected: Boolean, highlighted: B
             .fillMaxHeight()
             .clip(TileShape)
             .background(if (highlighted) FocusRed else if (selected) InkRaised else InkQuiet)
+            .drawBehind { if (playing) drawRect(Live, size = Size(4.dp.toPx(), size.height)) }
             .padding(horizontal = 8.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -680,7 +717,7 @@ private fun ProgrammeTile(
             )
         }
         if (!narrow && programme.hasTimes) Text(
-            text = if (live) "until ${timeFormatter.format(programme.endsAt)}" else timeFormatter.format(programme.startsAt),
+            text = if (live) "until ${guideTimeFormat.format(programme.endsAt)}" else guideTimeFormat.format(programme.startsAt),
             color = if (highlighted) Paper else if (live) Live else Muted,
             fontSize = 9.sp,
             lineHeight = 10.sp,
@@ -749,7 +786,7 @@ private fun actionLabel(channel: GuideChannel?, programme: Programme?, now: Inst
 }
 
 /** Stand-in entries, such as TiviMate's, span days, so their start and end mean nothing. */
-private val Programme.hasTimes: Boolean
+internal val Programme.hasTimes: Boolean
     get() = isListed && Duration.between(startsAt, endsAt) < Duration.ofHours(24)
 
 private val GuideFilter.compactLabel: String

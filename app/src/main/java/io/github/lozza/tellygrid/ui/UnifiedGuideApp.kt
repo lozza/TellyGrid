@@ -7,6 +7,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
@@ -47,6 +48,8 @@ import io.github.lozza.tellygrid.playback.InstalledTvApp
 import io.github.lozza.tellygrid.playback.LaunchResult
 import io.github.lozza.tellygrid.playback.NativeTvChannel
 import io.github.lozza.tellygrid.playback.TvApps
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** One press of a mapped remote button; [sequence] makes repeat presses of the same button count. */
 data class RemoteNavigation(val sequence: Int, val destination: ButtonDestination)
@@ -298,6 +301,23 @@ fun UnifiedGuideApp(
         }
     }
 
+    // Asking the TV about every channel takes a moment, so it's done off to the side once live TV starts.
+    val watchingLive = nativeChannel != null
+    val tunerChannels by produceState(emptyList<GuideChannel>(), watchingLive, channels, guideSettings.hiddenChannelIds) {
+        if (!watchingLive) return@produceState
+        value = withContext(Dispatchers.IO) {
+            channels.filter { it.id !in guideSettings.hiddenChannelIds && it.freeviewNumber?.let(onResolveNativeChannel) != null }
+                .sortedBy { it.freeviewNumber }
+        }
+    }
+
+    fun watchNativeChannel(channel: GuideChannel) {
+        val resolved = channel.freeviewNumber?.let(onResolveNativeChannel)
+            ?: return showProblem("${channel.name} wouldn't open")
+        nativeChannel = resolved
+        nativeGuideChannelId = channel.id
+    }
+
     fun closeDetails() {
         details = null
     }
@@ -372,7 +392,13 @@ fun UnifiedGuideApp(
             NativeTvPlayerScreen(
                 channel = channel,
                 guideChannel = channels.firstOrNull { it.id == nativeGuideChannelId },
+                tunerChannels = tunerChannels,
+                reminders = guideSettings.reminders,
+                favouriteShowKeys = favouriteKeys,
                 onChangeChannel = { changeNativeChannel(it) },
+                onWatchChannel = { watchNativeChannel(it) },
+                onToggleReminder = { chosen, programme -> onReminderChanged(GuideReminder.forProgramme(chosen, programme)) },
+                onToggleFavouriteShow = { chosen, programme -> onFavouriteShowChanged(programme.asFavourite(chosen)) },
                 onTuneFailed = {
                     nativeChannel = null
                     report(onNativeChannelFallback(channel))

@@ -9,6 +9,7 @@ import io.github.lozza.tellygrid.data.ProviderId
 import io.github.lozza.tellygrid.data.ProviderRegistry
 import io.github.lozza.tellygrid.data.canWatch
 import io.github.lozza.tellygrid.data.channelIndexForNumber
+import io.github.lozza.tellygrid.ui.topRowFor
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -120,5 +121,16 @@ class GuideCursorTest {
         assertFalse(iplayer.canWatch(emptySet()))
         assertTrue(iplayer.canWatch(setOf(ProviderId.BBC_IPLAYER)))
         assertTrue(iplayer.copy(playback = PlaybackTarget.ProviderHandoff(ProviderRegistry.bbc, "one", terrestrialLcn = 1)).canWatch(emptySet()))
+    }
+
+    @Test
+    fun `the guide scrolls just enough to keep a channel in view past the highlight`() {
+        // Four channels on screen out of ten, as over live TV.
+        assertEquals(0, topRowFor(selected = 0, firstRow = 0, rows = 4, channels = 10))
+        assertEquals(0, topRowFor(selected = 2, firstRow = 0, rows = 4, channels = 10))
+        assertEquals(1, topRowFor(selected = 3, firstRow = 0, rows = 4, channels = 10))
+        assertEquals(4, topRowFor(selected = 5, firstRow = 5, rows = 4, channels = 10))
+        assertEquals(6, topRowFor(selected = 9, firstRow = 5, rows = 4, channels = 10))
+        assertEquals(0, topRowFor(selected = 1, firstRow = 0, rows = 4, channels = 2))
     }
 }

@@ -19,7 +19,7 @@ You'll need Android TV or Google TV running Android 8 or later.
 ## What’s in the app
 
 - **Home and Watch Next** use recommendations and recent programmes that installed apps share with Android TV.
-- **Guide** shows UK listings for the channels your TV can open. Type a channel number on the remote to jump to it, or hold OK on a programme for its details. TellyGrid uses the TV tuner or a link to the provider app where the device and app support it. Some choices open the provider's home screen.
+- **Guide** shows UK listings for the channels your TV can open. Type a channel number on the remote to jump to it, or hold OK on a programme for its details. While you watch through the aerial, OK brings the guide up over the picture. TellyGrid uses the TV tuner or a link to the provider app where the device and app support it. Some choices open the provider's home screen.
 - **Favourites** is a list of saved shows. In the Guide, look for **Add to Favourites** in the programme details.
 
 TellyGrid is tested by hand on one TV, a Philips Freeview Play set running Android 11. Playback links, tuner support and remote shortcuts can behave differently on other TVs and boxes. The [technical notes](docs/TECHNICAL.md) list what has been checked.
