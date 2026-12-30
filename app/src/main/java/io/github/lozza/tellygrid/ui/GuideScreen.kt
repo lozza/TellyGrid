@@ -510,7 +510,7 @@ private fun GuideHeader(
                     if (channel != null && programme != null) {
                         Text(
                             text = channel.name.uppercase() +
-                                if (programme.isListed) "  ${timeFormatter.format(programme.startsAt)}–${timeFormatter.format(programme.endsAt)}" else "",
+                                if (programme.hasTimes) "  ${timeFormatter.format(programme.startsAt)}–${timeFormatter.format(programme.endsAt)}" else "",
                             color = Signal,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
@@ -743,7 +743,8 @@ private fun ChannelTimelineRow(
                 val startMinutes = Duration.between(windowStart, clippedStart).toMillis() / 60_000f
                 val durationMinutes = Duration.between(clippedStart, clippedEnd).toMillis() / 60_000f
                 val x = maxWidth * (startMinutes / windowMinutes.toFloat())
-                val width = maxOf(66.dp, maxWidth * (durationMinutes / windowMinutes.toFloat()) - 3.dp)
+                // Always the true length: a minimum width made short programmes cover the next one.
+                val width = maxOf(6.dp, maxWidth * (durationMinutes / windowMinutes.toFloat()) - 3.dp)
                 ProgrammeTile(
                     programme = programme,
                     isLive = !now.isBefore(programme.startsAt) && now.isBefore(programme.endsAt),
@@ -755,6 +756,8 @@ private fun ChannelTimelineRow(
                     movesLater = index == visible.lastIndex,
                     onMoveLater = { onMoveLater(programme) },
                     onMoveVertical = onMoveVertical,
+                    width = width,
+                    titleLines = if (rowHeight < 50.dp) 1 else 2,
                     modifier = Modifier.offset(x = x).width(width).fillMaxHeight(),
                     onFocused = {
                         activeProgramme = programme
@@ -819,8 +822,11 @@ private fun ChannelIdentity(
         Text(
             text = channel.number.toString(),
             color = if (focused) Paper else Signal,
-            fontSize = 18.sp,
+            // Longer numbers would wrap at full size: 402, or TiviMate's 2000 and up.
+            fontSize = when { channel.number > 999 -> 13.sp; channel.number > 99 -> 15.sp; else -> 18.sp },
             fontWeight = FontWeight.Black,
+            maxLines = 1,
+            softWrap = false,
             modifier = Modifier.width(35.dp),
         )
         Box(
@@ -881,6 +887,8 @@ private fun ProgrammeTile(
     movesLater: Boolean,
     onMoveLater: () -> Unit,
     onMoveVertical: (Int) -> Boolean,
+    width: Dp,
+    titleLines: Int,
     modifier: Modifier,
     onFocused: () -> Unit,
     onClick: () -> Unit,
@@ -918,10 +926,13 @@ private fun ProgrammeTile(
                 .fillMaxHeight()
                 .background(if (isLive) Live else Signal),
         )
+        // Too short for readable text: the panel above names it when it's highlighted.
+        if (width < 38.dp) return@Box
+        val narrow = width < 80.dp
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(start = 13.dp, end = 10.dp, top = 5.dp, bottom = 4.dp),
+                .padding(start = if (narrow) 7.dp else 13.dp, end = if (narrow) 2.dp else 10.dp, top = 3.dp, bottom = 2.dp),
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
             Row {
@@ -938,21 +949,22 @@ private fun ProgrammeTile(
                 Text(
                     text = programme.title,
                     color = Paper,
-                    fontSize = 13.sp,
-                    lineHeight = 15.sp,
+                    fontSize = if (narrow) 10.sp else 13.sp,
+                    lineHeight = if (narrow) 12.sp else 15.sp,
                     fontWeight = if (focused) FontWeight.Black else FontWeight.SemiBold,
-                    maxLines = 2,
+                    maxLines = titleLines,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            Text(
-                text = if (!programme.isListed) "" else if (isLive) "● LIVE  ${timeFormatter.format(programme.endsAt)}" else timeFormatter.format(programme.startsAt),
+            if (!narrow) Text(
+                text = if (!programme.hasTimes) "" else if (isLive) "● LIVE  ${timeFormatter.format(programme.endsAt)}" else timeFormatter.format(programme.startsAt),
                 color = when {
                     isLive -> Live
                     focused -> Signal
                     else -> Muted
                 },
                 fontSize = 9.sp,
+                lineHeight = 11.sp,
                 fontWeight = FontWeight.Bold,
             )
         }
@@ -1006,6 +1018,10 @@ private fun actionLabel(channel: GuideChannel?, programme: Programme?, now: Inst
     is PlaybackTarget.Unavailable -> "UNAVAILABLE"
     null -> "SELECT A PROGRAMME"
 }
+
+/** Stand-in entries, such as TiviMate's, span days, so their start and end mean nothing. */
+private val Programme.hasTimes: Boolean
+    get() = isListed && Duration.between(startsAt, endsAt) < Duration.ofHours(24)
 
 private fun Instant.floorToHalfHour(): Instant {
     val local = atZone(zone)

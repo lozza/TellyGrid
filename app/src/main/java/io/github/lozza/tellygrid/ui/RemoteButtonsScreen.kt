@@ -52,7 +52,7 @@ private sealed interface RemoteButtonsStep {
  * including inside other apps.
  */
 @Composable
-fun RemoteButtonsScreen(onBack: () -> Unit) {
+fun RemoteButtonsScreen(homeOverrideEnabled: Boolean, onEnableHomeOverride: () -> Unit, onBack: () -> Unit) {
     val context = LocalContext.current
     var mappings by remember { mutableStateOf(RemoteButtonStore.all(context)) }
     var step by remember { mutableStateOf<RemoteButtonsStep>(RemoteButtonsStep.List) }
@@ -73,7 +73,16 @@ fun RemoteButtonsScreen(onBack: () -> Unit) {
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     contentPadding = PaddingValues(bottom = 28.dp),
                 ) {
-                    item {
+                    // The same service catches both, so without it no press would ever arrive.
+                    if (!homeOverrideEnabled) item {
+                        SettingsRow(
+                            title = "Turn on Home override first",
+                            detail = "TellyGrid can't see your remote's buttons until it's on",
+                            action = "TURN ON",
+                            onClick = onEnableHomeOverride,
+                            requestInitialFocus = true,
+                        )
+                    } else item {
                         SettingsRow(
                             title = "Add a button",
                             detail = "Press a button on your remote, then pick where it goes",

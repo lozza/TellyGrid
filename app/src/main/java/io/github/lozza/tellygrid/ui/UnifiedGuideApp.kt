@@ -12,6 +12,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import android.widget.Toast
 import io.github.lozza.tellygrid.data.BbcIplayerEpisode
 import io.github.lozza.tellygrid.data.FavouriteShow
 import io.github.lozza.tellygrid.data.FavouriteSource
@@ -32,7 +34,10 @@ import io.github.lozza.tellygrid.data.forGuideSettings
 import io.github.lozza.tellygrid.data.isListed
 import io.github.lozza.tellygrid.data.isOnAt
 import io.github.lozza.tellygrid.data.opensDetailsAt
+import io.github.lozza.tellygrid.data.freeviewNumber
 import io.github.lozza.tellygrid.data.sameProgramme
+import io.github.lozza.tellygrid.data.TvRegion
+import io.github.lozza.tellygrid.data.tunerChannelsFrom
 import io.github.lozza.tellygrid.data.searchResultTimelineStart
 import io.github.lozza.tellygrid.playback.ButtonDestination
 import io.github.lozza.tellygrid.playback.InstalledTvApp
@@ -49,7 +54,7 @@ private fun InstalledTvApp.isFreeviewWrapper(): Boolean {
 
 @Composable
 fun UnifiedGuideApp(
-    channels: List<GuideChannel>,
+    allChannels: List<GuideChannel>,
     guideStatus: String,
     guideRefreshing: Boolean,
     onRefreshGuide: () -> Unit,
@@ -93,12 +98,16 @@ fun UnifiedGuideApp(
     onChannelOrderChanged: (List<String>) -> Unit,
     onResetChannelOrder: () -> Unit,
     onGuideDensityChanged: (GuideDensity) -> Unit,
-    onResetChannelManagement: () -> Unit,
+    onRestoreHiddenChannels: () -> Unit,
+    onRegionChanged: (TvRegion) -> Unit,
     homePresses: Int = 0,
     remoteNavigation: RemoteNavigation? = null,
 ) {
     var playerTarget by remember { mutableStateOf<PlaybackTarget.LicensedStream?>(null) }
     var nativeChannel by remember { mutableStateOf<NativeTvChannel?>(null) }
+    var nativeGuideChannelId by remember { mutableStateOf<String?>(null) }
+    // From Home's Movies, Sport and Kids tiles. Only lasts for that visit to the guide.
+    var browseFilter by remember { mutableStateOf<GuideFilter?>(null) }
     var status by remember { mutableStateOf<String?>(null) }
     var showingSetup by remember { mutableStateOf(false) }
     var setupOpenedFromHome by remember { mutableStateOf(false) }
@@ -112,6 +121,21 @@ fun UnifiedGuideApp(
     val favouriteKeys = remember(guideSettings.favouriteShows) { guideSettings.favouriteShows.map { it.key }.toSet() }
     var details by remember { mutableStateOf<Pair<GuideChannel, io.github.lozza.tellygrid.data.Programme>?>(null) }
     val saveableStateHolder = rememberSaveableStateHolder()
+    val homeFocus = remember { HomeFocus() }
+    // A new visit number starts Home afresh at the top, for the remote's Home button.
+    var homeVisit by remember { mutableStateOf(0) }
+    val context = LocalContext.current
+    /** Shown over whichever page is open. Home's own status line is easy to miss. */
+    fun showProblem(message: String) {
+        status = message
+        Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+    }
+    fun report(result: LaunchResult) {
+        when (result) {
+            is LaunchResult.Opened -> status = "Opening ${result.destination}"
+            is LaunchResult.Failed -> showProblem(result.message)
+        }
+    }
     // The remote's Home button while TellyGrid is already open returns to the Home tab,
     // closing whatever screen is on top, like a normal TV launcher.
     // Bumped to start Settings afresh (its own sub-pages closed) when a remote button opens it.
@@ -129,6 +153,10 @@ fun UnifiedGuideApp(
         showingFavourites = false
         showingHome = true
         status = null
+        browseFilter = null
+        homeFocus.reset()
+        saveableStateHolder.removeState("home$homeVisit")
+        homeVisit++
     }
     LaunchedEffect(homePresses) {
         if (homePresses == 0) return@LaunchedEffect
@@ -151,6 +179,15 @@ fun UnifiedGuideApp(
             }
         }
     }
+    LaunchedEffect(showingHome) { if (showingHome) browseFilter = null }
+    val visibleSettings = remember(guideSettings, browseFilter) {
+        browseFilter?.let { guideSettings.copy(filter = it, providerFilter = null) } ?: guideSettings
+    }
+    fun clearFilters() {
+        browseFilter = null
+        onClearGuideFilters()
+    }
+    val channels = remember(allChannels, guideSettings.region) { guideSettings.region.applyTo(allChannels) }
     // TiviMate's published channels join the Guide (not Home's live shelves).
     val guideChannels = remember(channels, publishedRecommendations, installedApps) {
         // Wait for the main channels, or the guide would open on TiviMate and forget its place.
@@ -221,10 +258,7 @@ fun UnifiedGuideApp(
                 val prefersRetailBroadcasterApp = freeviewWrapperPackage != null && !usesFreeviewWrapper
 
                 if (prefersRetailBroadcasterApp && programme.contentUri == null) {
-                    status = when (val result = launchProviderTarget(programmeTarget)) {
-                        is LaunchResult.Opened -> "Opening ${result.destination}"
-                        is LaunchResult.Failed -> result.message
-                    }
+                    report(launchProviderTarget(programmeTarget))
                     return
                 }
                 val resolved = if (programme.contentUri == null) {
@@ -234,24 +268,26 @@ fun UnifiedGuideApp(
                 }
                 if (resolved != null) {
                     nativeChannel = resolved
+                    nativeGuideChannelId = channel.id
                     return
                 }
-                status = when (val result = launchProviderTarget(programmeTarget)) {
-                    is LaunchResult.Opened -> "Opening ${result.destination}"
-                    is LaunchResult.Failed -> result.message
-                }
+                report(launchProviderTarget(programmeTarget))
             }
-            is PlaybackTarget.PublishedChannel -> status = when (val result = onLaunchPublishedProgramme(target.programme)) {
-                is LaunchResult.Opened -> "Opening ${result.destination}"
-                is LaunchResult.Failed -> result.message
-            }
-            is PlaybackTarget.Unavailable -> status = target.reason
+            is PlaybackTarget.PublishedChannel -> report(onLaunchPublishedProgramme(target.programme))
+            is PlaybackTarget.Unavailable -> showProblem(target.reason)
         }
     }
 
-    fun LaunchResult.describe(): String = when (this) {
-        is LaunchResult.Opened -> "Opening $destination"
-        is LaunchResult.Failed -> message
+    /** Channel up or down on the tuner, passing over channels this TV doesn't receive. */
+    fun changeNativeChannel(step: Int) {
+        val current = channels.firstOrNull { it.id == nativeGuideChannelId } ?: return
+        val shown = channels.filter { it.id == current.id || it.id !in guideSettings.hiddenChannelIds }
+        for (next in tunerChannelsFrom(shown, current, step)) {
+            val resolved = next.freeviewNumber?.let(onResolveNativeChannel) ?: continue
+            nativeChannel = resolved
+            nativeGuideChannelId = next.id
+            return
+        }
     }
 
     fun showDetailsFromHome(channel: GuideChannel, programme: Programme) {
@@ -279,7 +315,7 @@ fun UnifiedGuideApp(
                     intentUri = show.intentUri ?: return,
                     artworkUri = show.artworkUri,
                 )
-                status = onLaunchPublishedProgramme(programme).describe()
+                report(onLaunchPublishedProgramme(programme))
             }
             FavouriteSource.BBC_IPLAYER -> {
                 val episode = bbcIplayerEpisodes.firstOrNull { favouriteKeyForBbc(it.title) == show.key }
@@ -289,12 +325,12 @@ fun UnifiedGuideApp(
                         subtitle = null,
                         artworkUri = show.artworkUri,
                     )
-                status = onLaunchBbcIplayerEpisode(episode).describe()
+                report(onLaunchBbcIplayerEpisode(episode))
             }
             FavouriteSource.GUIDE -> {
                 val airing = show.nextAiring(channels, java.time.Instant.now())
                 when {
-                    airing == null -> status = "${show.title} isn't in the TV guide right now"
+                    airing == null -> showProblem("${show.title} isn't in the TV guide right now")
                     airing.onNow || airing.programme.contentUri != null || airing.programme.programmeIntent != null ->
                         launch(airing.channel, airing.programme)
                     else -> {
@@ -333,13 +369,11 @@ fun UnifiedGuideApp(
             BackHandler { nativeChannel = null }
             NativeTvPlayerScreen(
                 channel = channel,
-                onBack = { nativeChannel = null },
+                guideChannel = channels.firstOrNull { it.id == nativeGuideChannelId },
+                onChangeChannel = ::changeNativeChannel,
                 onTuneFailed = {
                     nativeChannel = null
-                    status = when (val result = onNativeChannelFallback(channel)) {
-                        is LaunchResult.Opened -> "Opening ${result.destination}"
-                        is LaunchResult.Failed -> result.message
-                    }
+                    report(onNativeChannelFallback(channel))
                 },
             )
         } else if (playing != null) {
@@ -355,10 +389,7 @@ fun UnifiedGuideApp(
                     hiddenWatchNextPackages = hiddenWatchNextPackages,
                     onToggleWatchNextApp = onToggleWatchNextApp,
                     onLaunchApp = { app ->
-                        status = when (val result = onLaunchInstalledApp(app)) {
-                            is LaunchResult.Opened -> "Opening ${result.destination}"
-                            is LaunchResult.Failed -> result.message
-                        }
+                        report(onLaunchInstalledApp(app))
                     },
                     onOpenGuide = {
                         showingApps = false
@@ -401,8 +432,13 @@ fun UnifiedGuideApp(
                         showingSetup = true
                     },
                 )
-            } else {
+            } else key(homeVisit) { saveableStateHolder.SaveableStateProvider("home$homeVisit") {
                 LauncherHomeScreen(
+                    focus = homeFocus,
+                    onBrowse = { filter ->
+                        browseFilter = filter
+                        showingHome = false
+                    },
                     guideStatus = status ?: guideStatus,
                     featuredChannel = featured?.first,
                     featuredProgramme = featured?.second,
@@ -415,23 +451,14 @@ fun UnifiedGuideApp(
                     onOpenGuide = { showingHome = false },
                     onWatchProgramme = { channel, programme -> launchFromHome(channel, programme) },
                     onLaunchApp = { app ->
-                        status = when (val result = onLaunchInstalledApp(app)) {
-                            is LaunchResult.Opened -> "Opening ${result.destination}"
-                            is LaunchResult.Failed -> result.message
-                        }
+                        report(onLaunchInstalledApp(app))
                     },
                     onOpenPublishedProgramme = { programme ->
-                        status = when (val result = onLaunchPublishedProgramme(programme)) {
-                            is LaunchResult.Opened -> "Opening ${result.destination}"
-                            is LaunchResult.Failed -> result.message
-                        }
+                        report(onLaunchPublishedProgramme(programme))
                     },
                     bbcIplayerEpisodes = bbcIplayerEpisodes,
                     onOpenBbcIplayerEpisode = { episode ->
-                        status = when (val result = onLaunchBbcIplayerEpisode(episode)) {
-                            is LaunchResult.Opened -> "Opening ${result.destination}"
-                            is LaunchResult.Failed -> result.message
-                        }
+                        report(onLaunchBbcIplayerEpisode(episode))
                     },
                     onOpenApps = { showingApps = true },
                     onOpenSettings = {
@@ -450,7 +477,7 @@ fun UnifiedGuideApp(
                         showingFavourites = true
                     },
                 )
-            }
+            } }
         } else if (details != null) {
             val (channel, programme) = details!!
             ProgrammeDetailsScreen(
@@ -479,17 +506,18 @@ fun UnifiedGuideApp(
             )
         } else if (showingFilter) {
             GuideFilterScreen(
-                settings = guideSettings,
+                settings = visibleSettings,
                 providers = providers,
-                onFilterSelected = onGuideFilterChanged,
-                onProviderSelected = onGuideProviderFilterChanged,
-                onClearFilters = onClearGuideFilters,
+                onFilterSelected = { browseFilter = null; onGuideFilterChanged(it) },
+                onProviderSelected = { browseFilter = null; onGuideProviderFilterChanged(it) },
+                onClearFilters = ::clearFilters,
                 onBack = { showingFilter = false },
             )
         } else if (showingSearch) {
             GuideSearchScreen(
                 channels = guideChannels.forGuideSettings(guideSettings.copy(filter = GuideFilter.ALL, providerFilter = null)),
                 onResultSelected = { channel, programme ->
+                    browseFilter = null
                     onGuideSearchResult(channel.id, programme.id, searchResultTimelineStart(programme))
                     showingSearch = false
                 },
@@ -509,7 +537,8 @@ fun UnifiedGuideApp(
                 onToggleHidden = onChannelVisibilityChanged,
                 onOrderChanged = onChannelOrderChanged,
                 onResetOrder = onResetChannelOrder,
-                onResetChannelManagement = onResetChannelManagement,
+                onRestoreHiddenChannels = onRestoreHiddenChannels,
+                onRegionChanged = onRegionChanged,
                 homeOverrideEnabled = homeOverrideEnabled,
                 onEnableHomeOverride = onEnableHomeOverride,
                 onOpenAndroidSettings = onOpenAndroidSettings,
@@ -520,13 +549,13 @@ fun UnifiedGuideApp(
                 },
             ) }
         } else {
-            val visibleChannels = remember(guideChannels, guideSettings) { guideChannels.forGuideSettings(guideSettings) }
+            val visibleChannels = remember(guideChannels, visibleSettings) { guideChannels.forGuideSettings(visibleSettings) }
             saveableStateHolder.SaveableStateProvider("guide") {
                 GuideScreen(
                     channels = visibleChannels,
                     loading = channels.isEmpty(),
                     status = status ?: guideStatus,
-                    settings = guideSettings,
+                    settings = visibleSettings,
                     onOpenHome = {
                         details = null
                         showingFilter = false
@@ -555,9 +584,12 @@ fun UnifiedGuideApp(
                     refreshing = guideRefreshing,
                     onRefresh = onRefreshGuide,
                     onOpenFilter = { showingFilter = true },
-                    onClearFilters = onClearGuideFilters,
+                    onClearFilters = ::clearFilters,
                     onTimelineChanged = onGuideTimelineChanged,
-                    onSelectionChanged = onGuideSelectionChanged,
+                    // A look at Sport or Movies shouldn't move the guide's own remembered place.
+                    onSelectionChanged = { channelId, programmeId ->
+                        if (browseFilter == null) onGuideSelectionChanged(channelId, programmeId)
+                    },
                     onProgrammeSelected = { channel, programme ->
                         if (programme.opensDetailsAt(java.time.Instant.now())) details = channel to programme
                         else launch(channel, programme)

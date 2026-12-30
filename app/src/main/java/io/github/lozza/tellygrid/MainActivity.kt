@@ -172,7 +172,13 @@ class MainActivity : ComponentActivity() {
             }
 
             LaunchedEffect(Unit) {
-                AppUpdater.checkIfDue(this@MainActivity)
+                // A launcher can stay open for weeks. checkIfDue only asks GitHub every few hours.
+                repeatOnLifecycle(Lifecycle.State.STARTED) {
+                    while (true) {
+                        AppUpdater.checkIfDue(this@MainActivity)
+                        delay(60 * 60 * 1000L)
+                    }
+                }
             }
 
             LaunchedEffect(tvListingsAllowed, recommendationsRefresh.value) {
@@ -212,7 +218,7 @@ class MainActivity : ComponentActivity() {
                 )
             } else {
                 UnifiedGuideApp(
-                    channels = channels,
+                    allChannels = channels,
                     guideStatus = guideStatus,
                     guideRefreshing = guideRefreshing,
                     onRefreshGuide = {
@@ -309,7 +315,8 @@ class MainActivity : ComponentActivity() {
                     onChannelOrderChanged = guideViewModel::setOrder,
                     onResetChannelOrder = { guideViewModel.setOrder(emptyList()) },
                     onGuideDensityChanged = guideViewModel::setDensity,
-                    onResetChannelManagement = guideViewModel::resetChannelManagement,
+                    onRestoreHiddenChannels = guideViewModel::restoreHiddenChannels,
+                    onRegionChanged = guideViewModel::setRegion,
                     homePresses = homePresses.value,
                     remoteNavigation = remoteNavigation.value,
                 )

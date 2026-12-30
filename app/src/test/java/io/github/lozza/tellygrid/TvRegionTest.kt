@@ -1,0 +1,86 @@
+package io.github.lozza.tellygrid
+
+import io.github.lozza.tellygrid.data.ChannelCatalog
+import io.github.lozza.tellygrid.data.GuideChannel
+import io.github.lozza.tellygrid.data.PlaybackTarget
+import io.github.lozza.tellygrid.data.TvRegion
+import io.github.lozza.tellygrid.data.freeviewNumber
+import io.github.lozza.tellygrid.data.tunerChannelsFrom
+import io.github.lozza.tellygrid.ui.HomeFocus
+import io.github.lozza.tellygrid.ui.noSignalDelayMillis
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class TvRegionTest {
+    private val channels = ChannelCatalog.channels.map {
+        GuideChannel(
+            id = it.id,
+            number = it.number,
+            name = it.displayName,
+            providerLabel = it.providerLabel,
+            accentArgb = it.accentArgb,
+            playback = PlaybackTarget.ProviderHandoff(it.provider, it.id, it.channelUri, terrestrialLcn = it.terrestrialLcn),
+            programmes = emptyList(),
+        )
+    }
+
+    private fun List<GuideChannel>.named(id: String) = first { it.id == id }
+
+    @Test
+    fun `Freeview numbers are unique in every region`() {
+        TvRegion.entries.forEach { region ->
+            val numbers = region.applyTo(channels).mapNotNull { it.freeviewNumber }
+            assertEquals(region.label, numbers.size, numbers.toSet().size)
+        }
+    }
+
+    @Test
+    fun `5Drama and 5ACTION use their numbers since October 2026`() {
+        assertEquals(33, channels.named("5select").freeviewNumber)
+        assertEquals("5Drama", channels.named("5select").name)
+        assertEquals(46, channels.named("5action").freeviewNumber)
+    }
+
+    @Test
+    fun `Wales and Scotland move the channels their own services replace`() {
+        val wales = TvRegion.WALES.applyTo(channels)
+        assertEquals(7, wales.named("channel-4").freeviewNumber)
+        assertEquals(7, wales.named("channel-4").number)
+        assertTrue(wales.none { it.freeviewNumber == 4 })
+        val scotland = TvRegion.SCOTLAND.applyTo(channels)
+        assertEquals(24, scotland.named("bbc-four").freeviewNumber)
+        assertTrue(scotland.none { it.freeviewNumber == 9 })
+        assertEquals(4, scotland.named("channel-4").freeviewNumber)
+    }
+
+    @Test
+    fun `channel up and down step through Freeview and wrap round`() {
+        val four = channels.named("channel-4")
+        assertEquals("five", tunerChannelsFrom(channels, four, 1).first().id)
+        assertEquals("itv1", tunerChannelsFrom(channels, four, -1).first().id)
+        assertEquals("bbc-parliament", tunerChannelsFrom(channels, channels.named("bbc-one"), -1).first().id)
+        assertTrue(tunerChannelsFrom(channels, four, 1).all { it.freeviewNumber != null })
+    }
+
+    @Test
+    fun `no signal is only shown when the tuner reports a lasting problem`() {
+        assertNull(noSignalDelayMillis(null))
+        assertNull(noSignalDelayMillis(android.media.tv.TvInputManager.VIDEO_UNAVAILABLE_REASON_AUDIO_ONLY))
+        assertEquals(3_000L, noSignalDelayMillis(android.media.tv.TvInputManager.VIDEO_UNAVAILABLE_REASON_WEAK_SIGNAL))
+        assertEquals(10_000L, noSignalDelayMillis(android.media.tv.TvInputManager.VIDEO_UNAVAILABLE_REASON_TUNING))
+    }
+
+    @Test
+    fun `Home ignores passing focus until the old spot is highlighted again`() {
+        val focus = HomeFocus().apply { focused("ON NOW:3"); beginRestore() }
+        focus.focused(HomeFocus.TOP)
+        assertEquals("ON NOW:3", focus.key)
+        focus.focused("ON NOW:3")
+        assertFalse(focus.restoring)
+        focus.focused("banner")
+        assertEquals("banner", focus.key)
+    }
+}

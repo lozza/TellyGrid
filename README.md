@@ -2,11 +2,11 @@
 
 TellyGrid is an Android TV and Google TV app for browsing UK TV listings and recommendations from your apps.
 
-## Download alpha 8.4
+## Download
 
-[Download the APK](https://github.com/lozza/TellyGrid/releases/download/v0.8.4-alpha.8.4/TellyGrid-0.8.4-alpha.8.4.apk) · [Release notes](https://github.com/lozza/TellyGrid/releases/tag/v0.8.4-alpha.8.4)
+[Get the latest APK and release notes](https://github.com/lozza/TellyGrid/releases/latest)
 
-You'll need Android TV or Google TV running Android 8 or later. This alpha changes how focus returns from the Guide's date strip to the programme grid, where pressing Down could crash the app.
+You'll need Android TV or Google TV running Android 8 or later.
 
 ![TellyGrid Home on Android TV](docs/screenshots/home.png)
 
@@ -22,7 +22,9 @@ You'll need Android TV or Google TV running Android 8 or later. This alpha chang
 - **Guide** shows UK listings. TellyGrid uses the TV tuner or a link to the provider app where the device and app support it. Some choices open the provider's home screen.
 - **Favourites** is a list of saved shows. In the Guide, look for **Add to Favourites** in the programme details.
 
-The [alpha 8.4 source passed its GitHub build and tests](https://github.com/lozza/TellyGrid/actions/runs/44911565040). The hands-on Philips Android 11 Freeview Play checks were on earlier builds. Playback links, tuner support and remote shortcuts still need checking on the released 8.4 APK.
+TellyGrid is tested by hand on one TV, a Philips Freeview Play set running Android 11. Playback links, tuner support and remote shortcuts can behave differently on other TVs and boxes. The [technical notes](docs/TECHNICAL.md) list what has been checked.
+
+BBC One and ITV1 listings are for London. **Settings → Freeview region** changes the channel numbers for Scotland and Wales.
 
 ## Setup
 

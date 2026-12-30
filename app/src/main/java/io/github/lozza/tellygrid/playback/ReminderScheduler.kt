@@ -10,6 +10,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.widget.Toast
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import io.github.lozza.tellygrid.MainActivity
@@ -22,8 +23,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /**
- * Device-local alert delivery for guide reminders. Alarms use a small inexact
- * window, so Android 12+ never needs the special exact-alarm permission.
+ * Device-local alert delivery for guide reminders, a minute before the programme starts.
+ * Falls back to a small window if the TV won't allow exact alarms.
  */
 class ReminderScheduler(private val context: Context) {
     private val alarms = context.getSystemService(AlarmManager::class.java)
@@ -31,7 +32,12 @@ class ReminderScheduler(private val context: Context) {
     fun schedule(reminder: GuideReminder, notificationsAllowed: Boolean) {
         if (!notificationsAllowed || reminder.startsAtEpochMillis <= System.currentTimeMillis()) return
         val start = reminder.startsAtEpochMillis
-        alarms.setWindow(AlarmManager.RTC_WAKEUP, start, REMINDER_WINDOW_MILLIS, pendingIntent(reminder))
+        val alertAt = start - LEAD_MILLIS
+        if (Build.VERSION.SDK_INT < 31 || alarms.canScheduleExactAlarms()) {
+            alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, alertAt, pendingIntent(reminder))
+        } else {
+            alarms.setWindow(AlarmManager.RTC_WAKEUP, alertAt, REMINDER_WINDOW_MILLIS, pendingIntent(reminder))
+        }
     }
 
     fun cancel(reminder: GuideReminder) {
@@ -44,7 +50,9 @@ class ReminderScheduler(private val context: Context) {
     /** Recreates pending future alerts after app launch, reboot, or a permission change. */
     fun reconcile(reminders: Set<GuideReminder>, notificationsAllowed: Boolean) {
         if (!notificationsAllowed) return
-        reminders.forEach { schedule(it, notificationsAllowed) }
+        // One already in its last minute has had its alert, so don't repeat it.
+        val now = System.currentTimeMillis()
+        reminders.filter { it.startsAtEpochMillis - LEAD_MILLIS > now }.forEach { schedule(it, notificationsAllowed) }
     }
 
     private fun pendingIntent(reminder: GuideReminder): PendingIntent = PendingIntent.getBroadcast(
@@ -63,6 +71,7 @@ class ReminderScheduler(private val context: Context) {
         private const val EXTRA_TITLE = "title"
         private const val CHANNEL_ID = "programme_reminders"
         private const val REMINDER_WINDOW_MILLIS = 5 * 60 * 1000L
+        private const val LEAD_MILLIS = 60 * 1000L
 
         internal fun reminderRequestCode(reminder: GuideReminder): Int =
             31 * (31 * reminder.channelId.hashCode() + reminder.programmeId.hashCode()) +
@@ -76,6 +85,8 @@ class ReminderScheduler(private val context: Context) {
 
         internal fun showNotification(context: Context, channel: String, title: String) {
             if (!notificationsAllowed(context)) return
+            // Android TV files notifications away without showing them, so say it on screen as well.
+            Toast.makeText(context, "About to start on $channel: $title", Toast.LENGTH_LONG).show()
             val manager = context.getSystemService(NotificationManager::class.java)
             manager.createNotificationChannel(
                 NotificationChannel(CHANNEL_ID, "Programme reminders", NotificationManager.IMPORTANCE_DEFAULT).apply {
@@ -93,7 +104,7 @@ class ReminderScheduler(private val context: Context) {
                 NotificationCompat.Builder(context, CHANNEL_ID)
                     .setSmallIcon(R.drawable.app_icon)
                     .setContentTitle(title)
-                    .setContentText("Starting now on $channel")
+                    .setContentText("About to start on $channel")
                     .setContentIntent(openApp)
                     .setAutoCancel(true)
                     .build(),

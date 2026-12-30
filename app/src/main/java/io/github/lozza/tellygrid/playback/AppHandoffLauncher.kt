@@ -130,7 +130,7 @@ class AppHandoffLauncher(private val context: Context) {
             }
         }
 
-        return LaunchResult.Failed("No ${provider.displayName} app is mapped. Open App setup to choose the preinstalled TV app.")
+        return LaunchResult.Failed("No ${provider.displayName} app found. Choose one in Settings, ${provider.displayName}.")
     }
 
     fun launch(app: InstalledTvApp): LaunchResult {

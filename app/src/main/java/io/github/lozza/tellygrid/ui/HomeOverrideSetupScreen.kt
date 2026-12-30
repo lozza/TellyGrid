@@ -69,18 +69,15 @@ fun HomeOverrideSetupScreen(
     BackHandler {}
     MaterialTheme(typography = TellyGridTypography) {
         Box(Modifier.fillMaxSize().background(ScreenBackground)) {
-            Column(
-                Modifier.align(Alignment.CenterStart)
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 72.dp, vertical = 40.dp)
-                    .widthIn(max = 820.dp),
-            ) {
+            Column(Modifier.fillMaxSize().padding(horizontal = 72.dp, vertical = 28.dp).widthIn(max = 820.dp)) {
+                // The steps give way on a small screen, so the buttons below always stay on it.
+                Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
                 Image(
                     painter = painterResource(R.drawable.logo_full),
                     contentDescription = "TellyGrid",
                     modifier = Modifier.height(28.dp),
                 )
-                Spacer(Modifier.height(28.dp))
+                Spacer(Modifier.height(18.dp))
                 Text(
                     "ONE-TIME SETUP",
                     color = ScreenAccent,
@@ -92,18 +89,19 @@ fun HomeOverrideSetupScreen(
                 Text(
                     "Turn on the TellyGrid Home button",
                     color = ScreenPaper,
-                    fontSize = 34.sp,
+                    fontSize = 30.sp,
                     fontWeight = FontWeight.Bold,
                 )
-                Spacer(Modifier.height(14.dp))
+                Spacer(Modifier.height(10.dp))
                 Text(
                     "TellyGrid needs its accessibility service switched on so the Home button on your " +
                         "remote always brings you back here, instead of the TV's built-in home screen. " +
-                        "It only listens for the Home button. It does not read, record or change anything on screen.",
+                        "It only responds to the Home button and any buttons you set up yourself. It does not read, " +
+                        "record or change anything on screen.",
                     color = ScreenMuted,
-                    fontSize = 17.sp,
+                    fontSize = 15.sp,
                 )
-                Spacer(Modifier.height(24.dp))
+                Spacer(Modifier.height(14.dp))
                 if (restricted) {
                     // Android 13+: allow restricted settings first, or the switch flips back off.
                     SetupStep(1, "Select Open TellyGrid app info below")
@@ -130,7 +128,8 @@ fun HomeOverrideSetupScreen(
                     color = ScreenMuted,
                     fontSize = 13.sp,
                 )
-                Spacer(Modifier.height(26.dp))
+                }
+                Spacer(Modifier.height(14.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     if (restricted) {
                         SetupButton("Open TellyGrid app info", { appInfoFailed = !onOpenAppInfo() }, primary = true)
@@ -138,7 +137,7 @@ fun HomeOverrideSetupScreen(
                     SetupButton("Open Accessibility settings", { settingsFailed = !onOpenAccessibilitySettings() }, primary = !restricted)
                     SetupButton("I've turned it on", { stillOff = !onCheckAgain() }, primary = false)
                 }
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(12.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     SetupButton("Skip for now", onSkip, primary = false)
                     Spacer(Modifier.width(16.dp))
@@ -189,7 +188,7 @@ fun HomeOverrideSetupScreen(
 
 @Composable
 private fun SetupStep(number: Int, text: String) {
-    Row(Modifier.padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(
             Modifier.size(28.dp).clip(CircleShape).background(RowSelected),
             contentAlignment = Alignment.Center,
@@ -197,7 +196,7 @@ private fun SetupStep(number: Int, text: String) {
             Text("$number", color = ScreenPaper, fontSize = 14.sp, fontWeight = FontWeight.Bold)
         }
         Spacer(Modifier.width(14.dp))
-        Text(text, color = ScreenPaper, fontSize = 17.sp)
+        Text(text, color = ScreenPaper, fontSize = 16.sp)
     }
 }
 
@@ -207,7 +206,7 @@ private fun SetupButton(label: String, onClick: () -> Unit, primary: Boolean) {
     val focusRequester = remember { FocusRequester() }
     if (primary) LaunchedEffect(Unit) { runCatching { focusRequester.requestFocus() } }
     Box(
-        Modifier.height(56.dp)
+        Modifier.height(48.dp)
             .clip(RowShape)
             .background(if (focused) RowFocused else RowIdle)
             .then(if (focused) Modifier.border(2.dp, FocusRing, RowShape) else Modifier)

@@ -46,7 +46,7 @@ fun GuidePreferencesScreen(
     onToggleHidden: (String) -> Unit,
     onOrderChanged: (List<String>) -> Unit,
     onResetOrder: () -> Unit,
-    onResetChannelManagement: () -> Unit,
+    onRestoreHiddenChannels: () -> Unit,
     onBack: () -> Unit,
 ) {
     BackHandler(onBack = onBack)
@@ -91,7 +91,7 @@ fun GuidePreferencesScreen(
                     title = "Restore all hidden channels",
                     detail = if (hiddenChannels.isEmpty()) "No channels are hidden" else "Restore ${hiddenChannels.size} hidden channel${if (hiddenChannels.size == 1) "" else "s"}",
                     action = "RESTORE",
-                    onClick = onResetChannelManagement,
+                    onClick = onRestoreHiddenChannels,
                 )
             }
             item {
@@ -103,7 +103,7 @@ fun GuidePreferencesScreen(
                 )
             }
             item {
-                PreferenceRow(title = "Channel order", detail = "Select a row, then use Up/Down to move it", action = "MOVE", onClick = { })
+                SettingsSection("Channel order: select a channel, then press Up or Down to move it")
             }
             items(orderedChannels, key = { it.id }) { channel ->
                 val hidden = channel.id in settings.hiddenChannelIds

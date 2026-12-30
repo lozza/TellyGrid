@@ -102,7 +102,7 @@ fun ProgrammeDetailsScreen(
                 when {
                     hasReminder && notificationsAllowed -> "A TV notification is scheduled locally for this programme."
                     hasReminder -> "This reminder is saved in TellyGrid. Enable TV alerts to receive a notification."
-                    notificationsAllowed -> "Set a local reminder; TellyGrid will alert this TV around the start time."
+                    notificationsAllowed -> "Set a local reminder; TellyGrid will show a message on this TV just before it starts."
                     else -> "Set an in-app reminder, then choose Enable TV alerts if you want a notification."
                 },
                 color = Color(0xFFCDBFDB), fontSize = 12.sp,
