@@ -1,6 +1,6 @@
 # TellyGrid technical notes
 
-For installation and current issues, see the [setup guide](../README.md#setup). This page records the available test results and describes the code paths in alpha 8.4.
+For installation and current issues, see the [setup guide](../README.md#setup). This page records the available test results and describes the code paths in alpha 8.7.
 
 ## Test record
 
@@ -8,6 +8,7 @@ The physical TV in the release records is a 2021/22 Philips Freeview Play set ru
 
 | Build | What the records show |
 |---|---|
+| [Alpha 8.6](https://github.com/lozza/TellyGrid/releases/tag/v0.8.6-alpha.8.6) | The release build was installed over 8.5 on the Philips TV. Tuner picture and sound, and the Home button, were confirmed there. |
 | [Alpha 8.4](https://github.com/lozza/TellyGrid/releases/tag/v0.8.4-alpha.8.4) | The tagged source passed GitHub's Android build and tests. A hands-on test of the released APK, including the Guide focus change, is still unrecorded. [Build and test run](https://github.com/lozza/TellyGrid/actions/runs/44911565040) |
 | [Alpha 8.2](https://github.com/lozza/TellyGrid/releases/tag/v0.8.2-alpha.8.2) | The release addresses the Home override switch turning off after sideloading on Android 13 or later. The notes describe the symptom on a Xiaomi Mi Box running Android 14. A retest of the released APK on that box is still unrecorded. |
 | [Alpha 8.1](https://github.com/lozza/TellyGrid/releases/tag/0.8.1-alpha.8.1) and [alpha 8](https://github.com/lozza/TellyGrid/releases/tag/v0.8.0-alpha.8) | The release notes record a Philips TV check for each build, with the full scope unspecified. The alpha 8 notes specifically describe the Home button going straight to TellyGrid on the test TV. |
@@ -24,7 +25,7 @@ These are routes the app attempts. The installed app, TV tuner, account and regi
 
 | Route | What the code does |
 |---|---|
-| Freeview and broadcaster apps | The app discovers TV apps and lets the player choose one in **App setup**. The launcher can try a programme link, a live-channel link, a local tuner route or the provider app's home screen, depending on the listing and the device. BBC and ITV can use compatible retail apps or the local tuner on supported sets. |
+| Freeview and broadcaster apps | The app discovers TV apps and lets the player choose one in **Settings**. The launcher can try a programme link, a live-channel link, a local tuner route or the provider app's home screen, depending on the listing and the device. BBC and ITV can use compatible retail apps or the local tuner on supported sets. |
 | Discovery+ | The catalogue contains live-channel links. The September Philips TV record covers Discovery, Quest, Investigation Discovery, Animal Planet and Discovery History. It lists other URLs separately from those playback checks. Programme links can be read from XMLTV when the feed supplies the provider's episode ID. |
 | NOW and Pluto TV | The catalogue includes provider channel links. The older TV records cover Sky Atlantic in NOW and selected channels in Pluto TV. |
 | TNT Sports 1–4 | The Guide uses Sky listings and can hand off to the installed HBO Max app. Exact-channel playback and subscriber playback still need a device check. |

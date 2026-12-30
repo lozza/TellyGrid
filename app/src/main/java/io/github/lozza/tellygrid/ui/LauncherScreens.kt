@@ -34,6 +34,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
@@ -62,6 +63,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -87,6 +89,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.graphics.drawable.toBitmap
 import io.github.lozza.tellygrid.data.GuideChannel
 import io.github.lozza.tellygrid.data.GuideCategory
+import io.github.lozza.tellygrid.data.GuideFilter
 import io.github.lozza.tellygrid.data.PlaybackTarget
 import io.github.lozza.tellygrid.data.Programme
 import io.github.lozza.tellygrid.data.ProviderId
@@ -148,6 +151,8 @@ private val MinimalBringIntoView = object : BringIntoViewSpec {
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun LauncherHomeScreen(
+    focus: HomeFocus,
+    onBrowse: (GuideFilter) -> Unit,
     guideStatus: String,
     featuredChannel: GuideChannel?,
     featuredProgramme: Programme?,
@@ -244,7 +249,19 @@ fun LauncherHomeScreen(
     // pushed the banner away as soon as the apps row was focused. Only scroll when needed.
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
-    CompositionLocalProvider(LocalBringIntoViewSpec provides MinimalBringIntoView) {
+    remember(focus) { focus.beginRestore() }
+    val menu = remember { FocusRequester() }
+    LaunchedEffect(focus) {
+        // Rows can take a moment to come back. If the old spot has gone, highlight the menu.
+        delay(1_000)
+        if (focus.restoring) {
+            focus.giveUp()
+            listState.scrollToItem(0)
+            delay(50)
+            runCatching { menu.requestFocus() }
+        }
+    }
+    CompositionLocalProvider(LocalBringIntoViewSpec provides MinimalBringIntoView, LocalHomeFocus provides focus) {
     LazyColumn(
         state = listState,
         modifier = Modifier.fillMaxSize().background(LauncherInk),
@@ -280,7 +297,7 @@ fun LauncherHomeScreen(
                     }
                 }
                 CompositionLocalProvider(LocalTextStyle provides LocalTextStyle.current.copy(shadow = TextOverArtwork)) {
-                LauncherTopBar(selected = "HOME", onHome = {}, onApps = onOpenApps, onGuide = onOpenGuide, onFavourites = onOpenFavourites, onSettings = onOpenSettings)
+                LauncherTopBar(selected = "HOME", onHome = {}, onApps = onOpenApps, onGuide = onOpenGuide, onFavourites = onOpenFavourites, onSettings = onOpenSettings, homeRequester = menu)
                 }
             }
         }
@@ -297,7 +314,7 @@ fun LauncherHomeScreen(
             HomeSection {
                 SectionHeading("APP RECOMMENDATIONS", "Allow TellyGrid to show the programmes your TV apps publish")
                 Spacer(Modifier.height(14.dp))
-                LauncherNavItem("ENABLE APP RECOMMENDATIONS", onClick = onRequestTvListingsPermission)
+                LauncherNavItem("ENABLE APP RECOMMENDATIONS", focusKey = "menu:recommendations", onClick = onRequestTvListingsPermission)
             }
         }
         val publishedWatchNext = publishedRecommendations.watchNext
@@ -308,8 +325,8 @@ fun LauncherHomeScreen(
                 SectionHeading("WATCH NEXT")
                 Spacer(Modifier.height(14.dp))
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-                    items(publishedWatchNext) { recommendation ->
-                        PublishedRecommendationCard(recommendation, installedByPackage.getValue(recommendation.packageName), onOpenPublishedProgramme, favouriteKeys, onToggleFavourite, openActions)
+                    itemsIndexed(publishedWatchNext) { index, recommendation ->
+                        PublishedRecommendationCard("next:$index", recommendation, installedByPackage.getValue(recommendation.packageName), onOpenPublishedProgramme, favouriteKeys, onToggleFavourite, openActions)
                     }
                 }
             }
@@ -322,8 +339,8 @@ fun LauncherHomeScreen(
                 SectionHeading("TIVIMATE")
                 Spacer(Modifier.height(14.dp))
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-                    items(tiviMateRow) { recommendation ->
-                        PublishedRecommendationCard(recommendation, tiviMateApp, onOpenPublishedProgramme, favouriteKeys, onToggleFavourite, openActions)
+                    itemsIndexed(tiviMateRow) { index, recommendation ->
+                        PublishedRecommendationCard("tivimate:$index", recommendation, tiviMateApp, onOpenPublishedProgramme, favouriteKeys, onToggleFavourite, openActions)
                     }
                 }
             }
@@ -346,6 +363,7 @@ fun LauncherHomeScreen(
                             favourite = favourite.key in favouriteKeys,
                             onOptions = { openActions(favourite) { onOpenBbcIplayerEpisode(episode) } },
                             onRecord = { onToggleFavourite(favourite) },
+                            modifier = Modifier.width(220.dp).homeFocusKey("bbc:${episode.id}"),
                         )
                     }
                 }
@@ -362,8 +380,8 @@ fun LauncherHomeScreen(
                     SectionHeading(app.label.uppercase())
                     Spacer(Modifier.height(14.dp))
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-                        items(recommendations) { recommendation ->
-                            PublishedRecommendationCard(recommendation, app, onOpenPublishedProgramme, favouriteKeys, onToggleFavourite, openActions)
+                        itemsIndexed(recommendations) { index, recommendation ->
+                            PublishedRecommendationCard("${app.packageName}:$index", recommendation, app, onOpenPublishedProgramme, favouriteKeys, onToggleFavourite, openActions)
                         }
                     }
                 }
@@ -404,8 +422,13 @@ fun LauncherHomeScreen(
                 SectionHeading("BROWSE")
                 Spacer(Modifier.height(14.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-                    listOf("LIVE TV" to LauncherSignal, "MOVIES" to Color(0xFF9B73FF), "SPORT" to Color(0xFF3D9DFF), "KIDS" to LauncherPink).forEach { (label, color) ->
-                        BrowseTile(label, color, onOpenGuide, Modifier.weight(1f))
+                    listOf(
+                        Triple("LIVE TV", LauncherSignal, GuideFilter.ALL),
+                        Triple("MOVIES", Color(0xFF9B73FF), GuideFilter.MOVIES),
+                        Triple("SPORT", Color(0xFF3D9DFF), GuideFilter.SPORT),
+                        Triple("KIDS", LauncherPink, GuideFilter.KIDS),
+                    ).forEach { (label, color, filter) ->
+                        BrowseTile(label, color, { onBrowse(filter) }, Modifier.weight(1f).homeFocusKey("browse:$label"))
                     }
                 }
             }
@@ -413,9 +436,9 @@ fun LauncherHomeScreen(
         item {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(horizontal = 50.dp, vertical = 20.dp)) {
                 Text(guideStatus, color = LauncherMuted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                LauncherAction("SET AS DEFAULT", onSetDefaultLauncher)
+                LauncherAction("SET AS DEFAULT", onSetDefaultLauncher, focusKey = "default")
                 Spacer(Modifier.width(12.dp))
-                LauncherAction("HOME OVERRIDE", onEnableHomeOverride)
+                LauncherAction("HOME OVERRIDE", onEnableHomeOverride, focusKey = "override")
             }
         }
     }
@@ -427,6 +450,7 @@ private fun StreamingAppTile(app: InstalledTvApp, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     Box(
         modifier = Modifier
+            .homeFocusKey("app:${app.packageName}")
             .width(178.dp)
             .height(100.dp)
             .clip(RoundedCornerShape(7.dp))
@@ -443,6 +467,7 @@ private fun StreamingAppTile(app: InstalledTvApp, onClick: () -> Unit) {
 
 @Composable
 private fun PublishedRecommendationCard(
+    focusKey: String,
     recommendation: TvPublishedProgramme,
     app: InstalledTvApp,
     onOpenProgramme: (TvPublishedProgramme) -> Unit,
@@ -460,6 +485,7 @@ private fun PublishedRecommendationCard(
         favourite = favourite.key in favouriteKeys,
         onOptions = { onOpenActions(favourite) { onOpenProgramme(recommendation) } },
         onRecord = { onToggleFavourite(favourite) },
+        modifier = Modifier.width(220.dp).homeFocusKey(focusKey),
     )
 }
 
@@ -661,7 +687,15 @@ fun LauncherAppsScreen(
     }
 }
 
+/** The UK's own players and YouTube, as opposed to a TV maker's Freeview wrapper around them. */
+private val FreePlayerPackages: Set<String> =
+    listOf(ProviderRegistry.bbc, ProviderRegistry.itvx, ProviderRegistry.channel4, ProviderRegistry.five)
+        .flatMap { it.packageCandidates }
+        .filterNot { it.startsWith("uk.co.freeview.") }
+        .toSet() + "com.google.android.youtube.tv"
+
 private fun isHomeStreamingApp(app: InstalledTvApp): Boolean {
+    if (app.packageName in FreePlayerPackages) return true
     val searchable = "${app.label} ${app.packageName}".lowercase()
     return searchable.contains("netflix") ||
         searchable.contains("prime video") || searchable.contains("primevideo") ||
@@ -775,7 +809,8 @@ private fun RotatingHero(
     onOpenActions: (FavouriteShow, () -> Unit) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var index by remember { mutableIntStateOf(0) }
+    // Saved, so coming back from a show returns to the slide it was opened from.
+    var index by rememberSaveable { mutableIntStateOf(0) }
     var shownTitle by remember { mutableStateOf<String?>(null) }
     // When the list changes (e.g. iPlayer arrives), stay on the title already showing.
     LaunchedEffect(slides) {
@@ -866,6 +901,7 @@ private fun RotatingHero(
                 LauncherAction(
                     slide.action,
                     { slide.onSelect() },
+                    focusKey = "banner",
                     onLongClick = slide.favourite?.let { favourite -> { onOpenActions(favourite) { slide.onSelect() } } },
                 )
             }
@@ -948,7 +984,7 @@ private fun FeaturedHero(channel: GuideChannel?, programme: Programme?, title: S
             Spacer(Modifier.height(9.dp))
             Text(synopsis, color = LauncherPaper.copy(alpha = 0.88f), fontSize = 13.sp, lineHeight = 18.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(17.dp))
-            LauncherAction("OPEN GUIDE  ›", onWatch)
+            LauncherAction("OPEN GUIDE  ›", onWatch, focusKey = "banner")
         }
     }
 }
@@ -985,10 +1021,11 @@ private fun LauncherShelf(
         SectionHeading(title, subtitle)
         Spacer(Modifier.height(14.dp))
         LazyRow(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-            items(items) { item ->
+            itemsIndexed(items) { index, item ->
                 val favourite = item.programme.asFavourite(item.channel)
                 val watch = { onWatch(item.channel, item.programme) }
                 ShelfCard(
+                    "$title:$index",
                     item,
                     onClick = watch,
                     favourite = favourite.key in favouriteKeys,
@@ -1001,12 +1038,13 @@ private fun LauncherShelf(
 }
 
 @Composable
-private fun ShelfCard(item: LauncherShelfItem, onClick: () -> Unit, favourite: Boolean, onOptions: () -> Unit, onRecord: () -> Unit) {
+private fun ShelfCard(focusKey: String, item: LauncherShelfItem, onClick: () -> Unit, favourite: Boolean, onOptions: () -> Unit, onRecord: () -> Unit) {
     val image by rememberRemoteImage(item.programme.imageUri, maxDimension = 480)
     val logo by rememberRemoteImage(item.channel.logoUri, maxDimension = 320)
     var focused by remember { mutableStateOf(false) }
     Column(
         modifier = Modifier
+            .homeFocusKey(focusKey)
             .width(220.dp)
             .onFocusChanged { focused = it.isFocused }
             .showCardClicks(onClick, onOptions, onRecord)
@@ -1060,7 +1098,7 @@ private fun SectionHeading(title: String, subtitle: String = "") {
 
 /** Logo, main menu and clock: identical on Home and Apps so the menu never moves between them. */
 @Composable
-private fun LauncherTopBar(selected: String, onHome: () -> Unit, onApps: () -> Unit, onGuide: () -> Unit, onFavourites: () -> Unit, onSettings: () -> Unit) {
+private fun LauncherTopBar(selected: String, onHome: () -> Unit, onApps: () -> Unit, onGuide: () -> Unit, onFavourites: () -> Unit, onSettings: () -> Unit, homeRequester: FocusRequester? = null) {
     CompositionLocalProvider(LocalTextStyle provides LocalTextStyle.current.copy(shadow = TextOverArtwork)) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -1069,11 +1107,11 @@ private fun LauncherTopBar(selected: String, onHome: () -> Unit, onApps: () -> U
             // Fixed-width slot so the menu stays in the same place whatever the logo's size.
             Box(Modifier.width(133.dp)) { LauncherBrand() }
             Spacer(Modifier.width(34.dp))
-            LauncherNavItem("HOME", selected = selected == "HOME", onClick = onHome)
+            LauncherNavItem("HOME", selected = selected == "HOME", modifier = homeRequester?.let { Modifier.focusRequester(it) } ?: Modifier, onClick = onHome)
             LauncherNavItem("APPS", selected = selected == "APPS", onClick = onApps)
             LauncherNavItem("GUIDE", selected = selected == "GUIDE", onClick = onGuide)
             LauncherNavItem("FAVOURITES", selected = selected == "FAVOURITES", onClick = onFavourites)
-            LauncherNavItem("SETTINGS", selected = selected == "SETTINGS", onClick = onSettings)
+            LauncherNavItem("SETTINGS", selected = selected == "SETTINGS", badge = io.github.lozza.tellygrid.update.AppUpdater.availableUpdate != null, onClick = onSettings)
             Spacer(Modifier.weight(1f))
             LauncherClock()
         }
@@ -1100,10 +1138,14 @@ private fun LauncherTab(label: String, selected: Boolean, onClick: () -> Unit, r
 }
 
 @Composable
-private fun LauncherNavItem(label: String, selected: Boolean = false, onClick: () -> Unit) {
+private fun LauncherNavItem(label: String, selected: Boolean = false, modifier: Modifier = Modifier, focusKey: String = "menu:$label", badge: Boolean = false, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
-    Column(modifier = Modifier.padding(horizontal = 16.dp).onFocusChanged { focused = it.isFocused }.clickable(onClick = onClick).focusable()) {
-        Text(label, color = if (selected || focused) LauncherPaper else LauncherMuted, fontSize = 12.sp, fontWeight = if (selected || focused) FontWeight.Bold else FontWeight.Normal, modifier = Modifier.padding(vertical = 7.dp))
+    Column(modifier = modifier.homeFocusKey(focusKey).padding(horizontal = 16.dp).onFocusChanged { focused = it.isFocused }.clickable(onClick = onClick).focusable()) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(label, color = if (selected || focused) LauncherPaper else LauncherMuted, fontSize = 12.sp, fontWeight = if (selected || focused) FontWeight.Bold else FontWeight.Normal, modifier = Modifier.padding(vertical = 7.dp))
+            // A new version is waiting in Settings.
+            if (badge) Box(Modifier.padding(start = 5.dp).size(7.dp).clip(CircleShape).background(LauncherPink))
+        }
         Box(Modifier.width(48.dp).height(2.dp).background(if (focused) LauncherFocus else if (selected) LauncherSignal else Color.Transparent))
     }
 }
@@ -1184,7 +1226,7 @@ private fun LauncherIconButton(icon: ImageVector, description: String, enabled: 
 }
 
 @Composable
-private fun LauncherAction(label: String, onClick: () -> Unit, compact: Boolean = false, onLongClick: (() -> Unit)? = null) {
+private fun LauncherAction(label: String, onClick: () -> Unit, focusKey: String? = null, compact: Boolean = false, onLongClick: (() -> Unit)? = null) {
     var focused by remember { mutableStateOf(false) }
     Text(
         label,
@@ -1196,6 +1238,7 @@ private fun LauncherAction(label: String, onClick: () -> Unit, compact: Boolean 
         softWrap = false,
         textAlign = androidx.compose.ui.text.style.TextAlign.Center,
         modifier = Modifier
+            .homeFocusKey(focusKey)
             .then(if (compact) Modifier.size(38.dp) else Modifier)
             .clip(RoundedCornerShape(4.dp))
             .background(if (focused) LauncherFocus else LauncherQuiet)

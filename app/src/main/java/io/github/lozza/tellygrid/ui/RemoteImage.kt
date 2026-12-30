@@ -81,7 +81,8 @@ private fun loadRemoteImage(cacheKey: String, url: String, maxDimension: Int, co
         readTimeout = 8_000
         instanceFollowRedirects = true
         setRequestProperty("User-Agent", "TellyGrid/0.4")
-        setRequestProperty("Accept", "image/avif,image/webp,image/png,image/*")
+        // Not AVIF: Plex sends it when asked, and some TVs decode it to a solid green picture.
+        setRequestProperty("Accept", "image/webp,image/png,image/jpeg,image/*;q=0.8")
     }
 
     try {
@@ -113,7 +114,10 @@ private object ImageDiskCache {
     private const val MAX_BYTES = 60L * 1024 * 1024
     private const val MAX_AGE_MILLIS = 7L * 24 * 60 * 60 * 1000
 
-    private fun dir(context: Context) = File(context.cacheDir, "artwork").apply { mkdirs() }
+    private fun dir(context: Context) = File(context.cacheDir, "artwork-2").apply {
+        // The first cache can hold AVIF pictures that some TVs show as solid green.
+        if (mkdirs()) File(context.cacheDir, "artwork").deleteRecursively()
+    }
 
     private fun file(context: Context, key: String): File {
         val digest = java.security.MessageDigest.getInstance("SHA-256").digest(key.toByteArray())

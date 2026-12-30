@@ -66,6 +66,7 @@ object AppUpdater {
     suspend fun checkIfDue(context: Context) {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val now = System.currentTimeMillis()
+        if (state is AppUpdateState.Installing) return
         if (now - prefs.getLong(KEY_LAST_CHECK, 0L) < AUTO_CHECK_INTERVAL_MS) return
         check(context)
         val release = availableUpdate ?: return

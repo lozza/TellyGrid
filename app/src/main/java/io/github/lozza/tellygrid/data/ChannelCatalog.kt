@@ -76,13 +76,15 @@ object ChannelCatalog {
         channel("u-yesterday", 27, "U&Yesterday", "U", 0xFFD3A338L, ProviderRegistry.u, terrestrialLcn = 27, category = GuideCategory.DOCUMENTARY),
         channel("itv-quiz", 28, "ITV Quiz", "ITVX", 0xFF157FB5L, ProviderRegistry.itvx, terrestrialLcn = 28),
         channel("5star", 32, "5STAR", "5", 0xFFD43D80L, ProviderRegistry.five, terrestrialLcn = 32),
-        channel("5action", 33, "5ACTION", "5", 0xFFAD493DL, ProviderRegistry.five, terrestrialLcn = 33),
+        // 5Select became 5Drama in October 2026 and swapped numbers with 5ACTION. The id stays, as
+        // saved favourites and the listings feed use it.
+        channel("5select", 33, "5Drama", "5", 0xFF7D67B0L, ProviderRegistry.five, terrestrialLcn = 33),
         channel("sky-arts", 36, "Sky Arts", "NOW Entertainment", 0xFFE05A8AL, ProviderRegistry.now, nowChannelUri(4063), terrestrialLcn = 36),
         channel("dmax", 39, "DMAX", "discovery+", 0xFFFF6B35L, ProviderRegistry.discoveryPlus, terrestrialLcn = 39),
         channel("quest-red", 40, "Quest Red", "discovery+", 0xFFC84265L, ProviderRegistry.discoveryPlus, terrestrialLcn = 40),
         channel("food-network", 43, "Food Network", "discovery+", 0xFFF09A4AL, ProviderRegistry.discoveryPlus, terrestrialLcn = 43),
         channel("really", 44, "Really", "discovery+", 0xFFC9507EL, ProviderRegistry.discoveryPlus, terrestrialLcn = 44),
-        channel("5select", 46, "5SELECT", "5", 0xFF7D67B0L, ProviderRegistry.five, terrestrialLcn = 46),
+        channel("5action", 46, "5ACTION", "5", 0xFFAD493DL, ProviderRegistry.five, terrestrialLcn = 46),
         channel("4seven", 49, "4seven", "Channel 4", 0xFF4CC9F0L, ProviderRegistry.channel4, terrestrialLcn = 49),
         channel("u-eden", 57, "U&Eden", "U", 0xFF4F9B64L, ProviderRegistry.u, terrestrialLcn = 57, category = GuideCategory.DOCUMENTARY),
         channel("cbbc", 201, "CBBC", "BBC iPlayer", 0xFF42A5F5L, ProviderRegistry.bbc, terrestrialLcn = 201, category = GuideCategory.KIDS),

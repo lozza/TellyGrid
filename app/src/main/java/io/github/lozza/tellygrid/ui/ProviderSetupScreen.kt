@@ -41,6 +41,7 @@ import io.github.lozza.tellygrid.data.ProviderId
 import io.github.lozza.tellygrid.data.GuideChannel
 import io.github.lozza.tellygrid.data.GuideDensity
 import io.github.lozza.tellygrid.data.GuideSettings
+import io.github.lozza.tellygrid.data.TvRegion
 import io.github.lozza.tellygrid.playback.InstalledTvApp
 
 @Composable
@@ -57,7 +58,8 @@ fun ProviderSetupScreen(
     onToggleHidden: (String) -> Unit,
     onOrderChanged: (List<String>) -> Unit,
     onResetOrder: () -> Unit,
-    onResetChannelManagement: () -> Unit,
+    onRestoreHiddenChannels: () -> Unit,
+    onRegionChanged: (TvRegion) -> Unit,
     homeOverrideEnabled: Boolean,
     onEnableHomeOverride: () -> Unit,
     onOpenAndroidSettings: () -> Boolean,
@@ -78,7 +80,7 @@ fun ProviderSetupScreen(
             onToggleHidden = onToggleHidden,
             onOrderChanged = onOrderChanged,
             onResetOrder = onResetOrder,
-            onResetChannelManagement = onResetChannelManagement,
+            onRestoreHiddenChannels = onRestoreHiddenChannels,
             onBack = { showingGuidePreferences = false },
         )
         return
@@ -90,7 +92,7 @@ fun ProviderSetupScreen(
     }
     var showingRemoteButtons by remember { mutableStateOf(false) }
     if (showingRemoteButtons) {
-        RemoteButtonsScreen(onBack = { showingRemoteButtons = false })
+        RemoteButtonsScreen(homeOverrideEnabled, onEnableHomeOverride, onBack = { showingRemoteButtons = false })
         return
     }
 
@@ -151,6 +153,14 @@ fun ProviderSetupScreen(
                         title = "Remote buttons",
                         detail = remoteButtonsRowDetail(),
                         onClick = { showingRemoteButtons = true },
+                    )
+                }
+                item {
+                    SettingsRow(
+                        title = "Freeview region",
+                        detail = "${guideSettings.region.label}. Sets the channel numbers; BBC One and ITV1 listings are for London",
+                        action = "CHANGE",
+                        onClick = { onRegionChanged(guideSettings.region.next) },
                     )
                 }
                 item {

@@ -80,6 +80,7 @@ data class GuideSettings(
     val reminders: Set<GuideReminder> = emptySet(),
     /** Shows saved to the Favourites tab, newest first. */
     val favouriteShows: List<FavouriteShow> = emptyList(),
+    val region: TvRegion = TvRegion.ENGLAND_NI,
 )
 
 /**
@@ -103,6 +104,7 @@ class GuidePreferences(private val context: Context) {
         val launcherAppOrder = stringPreferencesKey("launcher_app_order")
         val hiddenWatchNextPackages = stringSetPreferencesKey("hidden_watch_next_packages")
         val favouriteShows = stringSetPreferencesKey("favourite_shows_v1")
+        val region = stringPreferencesKey("tv_region")
 
         fun providerSelection(providerId: ProviderId) =
             stringPreferencesKey("provider_selection_${providerId.name.lowercase()}")
@@ -138,6 +140,7 @@ class GuidePreferences(private val context: Context) {
                     .mapNotNull(::decodeFavouriteShow)
                     .distinctBy { it.key }
                     .sortedByDescending { it.addedAtMillis },
+                region = values[Keys.region].enumOrDefault(TvRegion.ENGLAND_NI),
             )
         }
 
@@ -264,10 +267,9 @@ class GuidePreferences(private val context: Context) {
         it[Keys.order] = order.distinct().joinToString("|")
     }
 
-    suspend fun resetChannelManagement() = context.guideDataStore.edit { values ->
-        values.remove(Keys.hidden)
-        values.remove(Keys.order)
-    }
+    suspend fun restoreHiddenChannels() = context.guideDataStore.edit { it.remove(Keys.hidden) }
+
+    suspend fun setRegion(region: TvRegion) = context.guideDataStore.edit { it[Keys.region] = region.name }
 }
 
 class GuideViewModel(application: Application) : AndroidViewModel(application) {
@@ -323,7 +325,8 @@ class GuideViewModel(application: Application) : AndroidViewModel(application) {
     fun toggleWatchNextApp(packageName: String) = viewModelScope.launch {
         preferences.toggleWatchNextApp(packageName)
     }
-    fun resetChannelManagement() = viewModelScope.launch { preferences.resetChannelManagement() }
+    fun restoreHiddenChannels() = viewModelScope.launch { preferences.restoreHiddenChannels() }
+    fun setRegion(region: TvRegion) = viewModelScope.launch { preferences.setRegion(region) }
 }
 
 private inline fun <reified T : Enum<T>> String?.enumOrDefault(default: T): T =
