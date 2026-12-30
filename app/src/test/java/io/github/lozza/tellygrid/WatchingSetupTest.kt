@@ -39,4 +39,11 @@ class WatchingSetupTest {
             assertTrue(app.name, app.packageName in ProviderRegistry.all.first { it.id == app.provider }.packageCandidates)
         }
     }
+
+    @Test
+    fun `untested apps show if installed but aren't suggested`() {
+        val plex = InstalledTvApp("com.plexapp.android", "Plex")
+        assertTrue(isHomeStreamingApp(plex))
+        assertFalse(appsToGet(emptySet(), emptySet(), emptySet()).any { it.packageName == plex.packageName })
+    }
 }

@@ -18,7 +18,6 @@ private val appsToGet = listOf(
     AppToGet("5", "5, 5USA and 5STAR", "com.channel5.my5", ProviderId.FIVE, free = true),
     AppToGet("U", "U&Dave and U&Drama", "uk.co.uktv.dave", ProviderId.U, free = true),
     AppToGet("YouTube", "Videos and music", "com.google.android.youtube.tv", free = true),
-    AppToGet("Plex", "Your own films and shows", "com.plexapp.android", free = true),
     AppToGet("Jellyfin", "Your own films and shows", "org.jellyfin.androidtv", free = true),
     AppToGet("NOW", "Sky channels and sport", "com.bskyb.nowtv.beta", ProviderId.NOW),
     AppToGet("discovery+", "Discovery, Quest and DMAX", "com.discovery.dplay", ProviderId.DISCOVERY_PLUS),
@@ -26,14 +25,20 @@ private val appsToGet = listOf(
     AppToGet("Netflix", "Films and shows", "com.netflix.ninja"),
     AppToGet("Prime Video", "Films and shows", "com.amazon.amazonvideo.livingroom"),
     AppToGet("Disney+", "Films and shows", "com.disney.disneyplus"),
-    AppToGet("Apple TV", "Films and shows", "com.apple.atve.androidtv.appletv"),
-    AppToGet("Paramount+", "Films and shows", "com.cbs.ca"),
     AppToGet("Stremio", "Films and shows", "com.stremio.one"),
-    AppToGet("TiviMate", "Channels from your own playlist", "ar.tvplayer.tv"),
 )
 
-/** TV apps to recognise whatever they're called, including one that isn't on the Play Store. */
-val knownTvPackages: Set<String> = appsToGet.map { it.packageName }.toSet() + "com.teamsmart.videomanager.tv"
+/**
+ * TV apps to show if they're installed. The extra ones here aren't suggested to anyone: TellyGrid
+ * opens them, but going straight to a show hasn't been tested, or they aren't on the Play Store.
+ */
+val knownTvPackages: Set<String> = appsToGet.map { it.packageName }.toSet() + setOf(
+    "com.plexapp.android",
+    "com.apple.atve.androidtv.appletv",
+    "com.cbs.ca",
+    "ar.tvplayer.tv",
+    "com.teamsmart.videomanager.tv",
+)
 
 /**
  * The ones this TV hasn't got. [have] is the services that already open in an app, and [labels]
