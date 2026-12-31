@@ -184,7 +184,12 @@ fun LauncherAppsScreen(
                 }
             }
         }
-        Box(Modifier.fillMaxWidth().height(74.dp).background(MenuBacking))
+        val travel = with(LocalDensity.current) { 40.dp.toPx() }
+        Box(
+            Modifier.fillMaxWidth().height(MenuBackingHeight)
+                .fades { if (grid.firstVisibleItemIndex > 0) 1f else (grid.firstVisibleItemScrollOffset / travel).coerceAtMost(1f) }
+                .background(MenuBacking),
+        )
         TopMenu(TopPage.APPS, onOpenPage, menuUsable = moving == null)
         Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(60.dp).background(FootBacking))
         KeyBar(

@@ -10,7 +10,6 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import kotlin.math.abs
 import kotlinx.coroutines.delay
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.animateFloatAsState
@@ -213,7 +212,7 @@ private fun CardPicture(show: Show, modifier: Modifier) {
         var waited by remember { mutableStateOf(show.artworkUri == null) }
         if (!waited) LaunchedEffect(Unit) { delay(1_200); waited = true }
         if (picture != null) {
-            Image(picture, null, Modifier.fillMaxSize().graphicsLayer { alpha = shown.value }, alignment = Alignment.TopCenter, contentScale = ContentScale.Crop)
+            Image(picture, null, Modifier.fillMaxSize().fades { shown.value }, alignment = Alignment.TopCenter, contentScale = ContentScale.Crop)
         } else if (waited) {
             Text(
                 show.title, color = Paper, fontSize = 16.sp, lineHeight = 19.sp, fontWeight = FontWeight.Medium, maxLines = 3,

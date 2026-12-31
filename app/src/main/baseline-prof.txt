@@ -1,3 +1,0 @@
-# Tells Android to compile all of TellyGrid ahead of time, rather than while it is being used.
-HSPLio/github/lozza/tellygrid/**->**(**)**
-Lio/github/lozza/tellygrid/**;

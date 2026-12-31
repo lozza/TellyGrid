@@ -22,6 +22,9 @@ data class TvApps(
     val loaded: Boolean = false,
 )
 
+/** Android falls back to the package or class name, such as org.droidtv.devicesetup. */
+internal fun hasNoName(label: String, packageName: String): Boolean = label.isBlank() || label.startsWith(packageName)
+
 class TvAppDiscovery(private val context: Context) {
     private val packageManager = context.packageManager
 
@@ -34,11 +37,13 @@ class TvAppDiscovery(private val context: Context) {
         return intents
             .flatMap { packageManager.queryIntentActivities(it, PackageManager.MATCH_ALL) }
             .filter { it.activityInfo.packageName != context.packageName }
+            // Bits of the TV's own system that were never given a name, and aren't meant to be opened.
+            .filterNot { hasNoName(it.loadLabel(packageManager).toString(), it.activityInfo.packageName) }
             .map {
                 val info = it.activityInfo.applicationInfo
                 InstalledTvApp(
                     packageName = it.activityInfo.packageName,
-                    label = it.loadLabel(packageManager).toString().ifBlank { it.activityInfo.packageName },
+                    label = it.loadLabel(packageManager).toString(),
                     isVideo = info.category == ApplicationInfo.CATEGORY_VIDEO && info.flags and ApplicationInfo.FLAG_SYSTEM == 0,
                 )
             }

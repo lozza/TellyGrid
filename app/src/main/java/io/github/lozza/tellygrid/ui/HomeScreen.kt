@@ -6,8 +6,9 @@ import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.ui.layout.FirstBaseline
 import androidx.compose.ui.layout.layout
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.updateTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
@@ -40,7 +41,9 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -426,6 +429,7 @@ fun LauncherHomeScreen(
                         onOpenPage, menu, usable = atTop || menuOpen, opened = menuOpen,
                         toContent = { fromBelow -> if (menuOpen) closeMenu() else !channelsFirst && !fromBelow && toBanner() || toFirst() },
                         modifier = Modifier.offset(Edge, 91.dp).graphicsLayer {
+                            compositingStrategy = CompositingStrategy.ModulateAlpha
                             alpha = maxOf(1f - 2.5f * down(), menuShown.value).coerceAtLeast(0f)
                             translationX = -16.dp.toPx() * (1f - menuShown.value) * down()
                         },
@@ -439,7 +443,7 @@ fun LauncherHomeScreen(
                     instead = if (!side) null else ({
                         Text(
                             "Press Left for the menu", color = PaperMuted, fontSize = 12.sp, lineHeight = 16.sp,
-                            modifier = Modifier.padding(start = 12.dp, top = 6.5.dp).graphicsLayer { alpha = ((down() - 0.75f) * 4f).coerceAtLeast(0f) * (1f - menuShown.value) },
+                            modifier = Modifier.padding(start = 12.dp, top = 6.5.dp).fades { ((down() - 0.75f) * 4f).coerceAtLeast(0f) * (1f - menuShown.value) },
                         )
                     }),
                 )
@@ -456,6 +460,24 @@ fun LauncherHomeScreen(
 internal fun Modifier.fades(alpha: () -> Float): Modifier = graphicsLayer {
     this.alpha = alpha()
     compositingStrategy = CompositingStrategy.ModulateAlpha
+}
+
+/**
+ * Fades from one thing to the next. Compose's own Crossfade draws each of them on a see-through copy
+ * of the whole screen first, twice a frame, which was enough to make a TV drop frames.
+ */
+@Composable
+internal fun <T> FadeBetween(target: T, millis: Int, content: @Composable BoxScope.(T) -> Unit) {
+    val transition = updateTransition(target, label = "fade")
+    val shown = remember { mutableStateListOf(target) }
+    if (target !in shown) shown.add(target)
+    if (shown.size > 1 && transition.currentState == target && !transition.isRunning) shown.removeAll { it != target }
+    shown.forEach { item ->
+        key(item) {
+            val strength = transition.animateFloat({ tween(millis) }, label = "strength") { if (it == item) 1f else 0f }
+            Box(Modifier.fillMaxSize().fades { strength.value }) { content(item) }
+        }
+    }
 }
 
 private val OpenMenuBacking = Brush.horizontalGradient(0f to Color(0xFA1B1227), 0.56f to Color(0xF01B1227), 1f to Color(0x001B1227))
@@ -535,14 +557,12 @@ internal fun BoxScope.MenuShade(colour: Color = Night) {
 
 @Composable
 internal fun BoxScope.FeaturePicture(feature: Feature?, side: Boolean) {
-    Crossfade(feature?.imageUri to feature?.logoUri, animationSpec = tween(450), label = "picture") { (image, logoUri) ->
-        Box(Modifier.fillMaxSize()) {
-            if (image != null) {
-                FadedPicture(image, if (side) 720.dp else 800.dp, if (side) 405.dp else 430.dp, Modifier.align(Alignment.TopEnd))
-            } else if (logoUri != null) {
-                val logo by rememberRemoteImage(logoUri, maxWidth = 480)
-                logo?.let { Image(it, null, Modifier.align(Alignment.TopEnd).offset((-96).dp, 150.dp).size(230.dp, 110.dp), alpha = 0.8f, contentScale = ContentScale.Fit) }
-            }
+    FadeBetween(feature?.imageUri to feature?.logoUri, 450) { (image, logoUri) ->
+        if (image != null) {
+            FadedPicture(image, if (side) 720.dp else 800.dp, if (side) 405.dp else 430.dp, Modifier.align(Alignment.TopEnd))
+        } else if (logoUri != null) {
+            val logo by rememberRemoteImage(logoUri, maxWidth = 480)
+            logo?.let { Image(it, null, Modifier.align(Alignment.TopEnd).offset((-96).dp, 150.dp).size(230.dp, 110.dp), alpha = 0.8f, contentScale = ContentScale.Fit) }
         }
     }
     MenuShade()
@@ -614,7 +634,7 @@ private fun BoxScope.Carousel(slides: List<Feature>, side: Boolean, banner: Focu
     FeaturePicture(slide, side)
     if (slide == null) return
     val open = slide.open
-    Crossfade(slide.key, animationSpec = tween(300), label = "words") { key ->
+    FadeBetween(slide.key, 300) { key ->
         slides.firstOrNull { it.key == key }?.let { FeatureText(it, side, highlighted) }
     }
     // What is highlighted is the whole of the writing, so it keeps its place while the words change.
