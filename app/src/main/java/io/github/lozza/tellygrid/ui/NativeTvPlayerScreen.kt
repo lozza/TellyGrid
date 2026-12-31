@@ -111,11 +111,12 @@ fun NativeTvPlayerScreen(
         val index = channels.indexOfFirst { it.id == guideChannel?.id }
         if (guideOpen && index >= 0) moved = moves.toChannel(cursor, index)
     }
+    var showOptions by remember { mutableStateOf(false) }
     fun choose() {
         val chosen = moves.channel(cursor) ?: return
         val programme = moves.programme(cursor)
         when {
-            programme != null && programme.hasTimes && programme.startsAt.isAfter(now) -> onToggleReminder(chosen, programme)
+            programme != null && programme.hasTimes && programme.startsAt.isAfter(now) -> showOptions = true
             else -> {
                 guideOpen = false
                 if (chosen.id == guideChannel?.id) bannerRequests++ else onWatchChannel(chosen)
@@ -132,7 +133,6 @@ fun NativeTvPlayerScreen(
         hasReminder = aboutProgramme != null && reminders.any { it.sameProgramme(GuideReminder.forProgramme(aboutChannel, aboutProgramme)) },
         onWatchlist = aboutProgramme != null && favouriteKeyForGuide(aboutProgramme.title) in favouriteShowKeys,
     )
-    var showOptions by remember { mutableStateOf(false) }
     fun perform(action: ProgrammeAction) {
         if (aboutChannel == null) return
         // So the change can be seen on the bar.
@@ -149,6 +149,8 @@ fun NativeTvPlayerScreen(
             action()
         }
         val offered = actions.filter { it != ProgrammeAction.MORE }
+        // On something later, a reminder is the likeliest thing to want.
+        val likeliest = offered.firstOrNull { it == ProgrammeAction.REMIND || it == ProgrammeAction.CANCEL_REMINDER }?.takeIf { guideOpen } ?: offered.firstOrNull()
         val watchable = guideOpen && aboutChannel.id != guideChannel?.id && aboutProgramme?.startsAt?.isAfter(now) != true
         OptionsPanel(
             title = aboutProgramme?.takeIf { it.isListed }?.title ?: aboutChannel.name,
@@ -157,8 +159,8 @@ fun NativeTvPlayerScreen(
             picture = aboutProgramme?.imageUri?.let { uri -> { PanelPicture(uri) } },
         ) {
             if (watchable) OptionRow("Watch now", { choose { guideOpen = false; onWatchChannel(aboutChannel) } }, initialFocus = true)
-            offered.forEachIndexed { index, action ->
-                OptionRow(action.label, { choose { perform(action) } }, mark = action.colour, initialFocus = !watchable && index == 0)
+            offered.forEach { action ->
+                OptionRow(action.label, { choose { perform(action) } }, mark = action.colour, initialFocus = !watchable && action == likeliest)
             }
             if (!guideOpen) OptionRow("See the guide", { choose { openGuide() } }, initialFocus = offered.isEmpty())
             OptionRow("Close", { showOptions = false }, initialFocus = guideOpen && !watchable && offered.isEmpty())
@@ -339,7 +341,6 @@ fun NativeTvPlayerScreen(
             cursor = cursor,
             now = now,
             playingId = guideChannel?.id,
-            hasReminder = { chosen, programme -> reminders.any { it.sameProgramme(GuideReminder.forProgramme(chosen, programme)) } },
             favouriteShowKeys = favouriteShowKeys,
             actions = actions,
             active = !showOptions,

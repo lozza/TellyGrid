@@ -144,9 +144,13 @@ internal fun ShowCard(show: Show, modifier: Modifier = Modifier, width: Dp = Car
             .focusable(),
     ) {
         CardPicture(show, Modifier.fillMaxWidth().height(width * 9f / 16f).highlight(glow) { focused.value })
-        Row(Modifier.padding(top = 8.dp).height(28.dp), verticalAlignment = Alignment.CenterVertically) {
-            val logo by rememberRemoteImage(show.logoUri, maxWidth = 160)
-            val picture = logo
+        val logo by rememberRemoteImage(show.logoUri, maxWidth = 160)
+        val picture = logo
+        // With nothing beside them, names line up along the row whether or not there's a line below.
+        Row(
+            Modifier.padding(top = 8.dp).height(28.dp),
+            verticalAlignment = if (picture == null && show.number == null) Alignment.Top else Alignment.CenterVertically,
+        ) {
             if (picture != null) {
                 Box(Modifier.size(38.dp, 24.dp).clip(LookShape).background(PlateColour).padding(horizontal = 5.dp, vertical = 4.dp)) {
                     Image(picture, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
@@ -154,10 +158,12 @@ internal fun ShowCard(show: Show, modifier: Modifier = Modifier, width: Dp = Car
             } else if (show.number != null) {
                 Text("${show.number}", color = PaperMuted, fontSize = 14.sp, fontWeight = FontWeight.Light, maxLines = 1, softWrap = false)
             }
-            Column(Modifier.padding(start = if (picture != null || show.number != null) 7.dp else 0.dp)) {
+            Column(Modifier.weight(1f).padding(start = if (picture != null || show.number != null) 7.dp else 0.dp)) {
                 Text(show.title, color = Paper, fontSize = 12.sp, lineHeight = 14.5.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (show.caption != null) Text(show.caption, color = PaperMuted, fontSize = 10.sp, lineHeight = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
+            // Down here, as some apps put a badge in the corner of the picture.
+            if (show.saved) SavedMark(Modifier.align(Alignment.Top).padding(start = 6.dp, top = 3.dp))
         }
     }
 }
@@ -178,7 +184,6 @@ private fun CardPicture(show: Show, modifier: Modifier) {
         if (show.progress != null) {
             ProgressLine(show.progress, Modifier.align(Alignment.BottomStart).fillMaxWidth().height(2.5.dp), track = Color(0xA608060F))
         }
-        if (show.saved) SavedMark(Modifier.align(Alignment.TopEnd).padding(7.dp))
     }
 }
 

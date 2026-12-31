@@ -204,7 +204,7 @@ fun LauncherFavouritesScreen(
                 if (!status.isNullOrBlank()) item(key = "status") { Text(status, color = PaperMuted, fontSize = 11.sp, modifier = Modifier.padding(horizontal = Edge)) }
             }
         }
-        if (scrolled) Box(Modifier.fillMaxWidth().height(74.dp).background(GuideMenuBacking))
+        if (scrolled) Box(Modifier.fillMaxWidth().height(MenuBackingHeight).background(GuideMenuBacking))
         TopMenu(TopPage.FAVOURITES, onOpenPage, selectedRequester = menu)
         Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(46.dp).background(GuideFootBacking))
         KeyBar(Modifier.align(Alignment.BottomStart).padding(start = Edge, end = Edge, bottom = 19.dp), ok = if (chosen.airing?.onNow == true || chosen.feature.progress != null) "OK to watch" else "OK to open") {

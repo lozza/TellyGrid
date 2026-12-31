@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.LocalTextStyle
@@ -85,6 +86,9 @@ fun GuideSearchScreen(
     var query by rememberSaveable { mutableStateOf("") }
     val inputFocus = remember { FocusRequester() }
     val firstRow = remember { FocusRequester() }
+    var opened by rememberSaveable { mutableStateOf<String?>(null) }
+    val openedRow = remember { FocusRequester() }
+    val listState = rememberLazyListState()
     // Worked out away from the screen, and not until typing pauses, so the keyboard never sticks.
     val results by produceState<List<GuideSearchGroup>?>(null, channels, query) {
         if (query.isBlank()) {
@@ -101,7 +105,13 @@ fun GuideSearchScreen(
     LaunchedEffect(results) {
         if (toResults && results != null) {
             toResults = false
-            (if (results.isNullOrEmpty()) inputFocus else firstRow).requestWhenReady()
+            // Each group has a heading above it.
+            val at = results.orEmpty().flatMap { group -> listOf<String?>(null) + group.results.map { it.key } }.indexOf(opened ?: "")
+            if (at > 0) {
+                listState.scrollToItem((at - 2).coerceAtLeast(0))
+                openedRow.requestWhenReady()
+            } else (if (results.isNullOrEmpty()) inputFocus else firstRow).requestWhenReady()
+            opened = null
         }
     }
 
@@ -126,7 +136,7 @@ fun GuideSearchScreen(
             }
             val found = results
             LazyColumn(
-                Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(11.dp),
+                Modifier.fillMaxSize(), state = listState, verticalArrangement = Arrangement.spacedBy(11.dp),
                 contentPadding = PaddingValues(start = Edge, end = Edge, top = 26.dp, bottom = 40.dp),
             ) {
                 when {
@@ -137,15 +147,16 @@ fun GuideSearchScreen(
                     found.isEmpty() -> item { SearchNote("Nothing called \"${query.trim()}\" is coming up.") }
                     else -> found.forEachIndexed { groupIndex, group ->
                         item(key = "section-${group.section.name}") { RowHeading(group.section.label) }
-                        itemsIndexed(group.results, key = { _, it -> "${it.channel.id}-${it.programme.id}" }) { index, result ->
+                        itemsIndexed(group.results, key = { _, it -> it.key }) { index, result ->
                             SearchResultRow(
                                 result = result,
                                 now = now,
                                 onClick = {
                                     onSearched(query)
+                                    opened = result.key
                                     onResultSelected(result.channel, result.programme)
                                 },
-                                focusRequester = firstRow.takeIf { groupIndex == 0 && index == 0 },
+                                focusRequester = if (result.key == opened) openedRow else firstRow.takeIf { groupIndex == 0 && index == 0 },
                             )
                         }
                     }
@@ -171,6 +182,8 @@ fun GuideSearchScreen(
         TopMenu(TopPage.SEARCH, onOpenPage)
     }
 }
+
+private val GuideSearchResult.key: String get() = "${channel.id}-${programme.id}"
 
 /** Android's own speech box, or null on a TV that hasn't got one. */
 @Composable

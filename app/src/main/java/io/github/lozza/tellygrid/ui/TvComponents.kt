@@ -1,5 +1,9 @@
 package io.github.lozza.tellygrid.ui
 
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.focusGroup
@@ -89,16 +93,28 @@ internal val ColumnWidth = 422.dp
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun ScrollingPage(scroll: ScrollState = rememberScrollState(), content: @Composable ColumnScope.() -> Unit) {
+internal fun ScrollingPage(scroll: ScrollState = rememberScrollState(), behind: Color = BehindSubPage, content: @Composable ColumnScope.() -> Unit) {
     val spec = with(LocalDensity.current) { remember(this) { KeepInView(34.dp.toPx(), 40.dp.toPx()) } }
     CompositionLocalProvider(LocalBringIntoViewSpec provides spec) {
-        Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(start = Edge, end = Edge, top = 16.dp, bottom = 40.dp), content = content)
+        Column(Modifier.fillMaxSize().fadeUnderTitle(behind) { scroll.value > 0 }.verticalScroll(scroll).padding(start = Edge, end = Edge, top = 16.dp, bottom = 40.dp), content = content)
     }
 }
 
 @Composable
 internal fun SettingsColumn(content: @Composable ColumnScope.() -> Unit) =
     Column(Modifier.width(ColumnWidth), verticalArrangement = Arrangement.spacedBy(7.dp), content = content)
+
+/** The page's own colour where a list starts, just below the title. */
+private val BehindSubPage = Color(0xFF2E1F3E)
+
+/** Rows fade out as they go up under the title, rather than being cut off by it. */
+private fun Modifier.fadeUnderTitle(behind: Color, scrolled: () -> Boolean): Modifier = drawWithContent {
+    drawContent()
+    if (scrolled()) {
+        val fade = 22.dp.toPx()
+        drawRect(Brush.verticalGradient(listOf(behind, behind.copy(alpha = 0f)), endY = fade), size = Size(size.width, fade))
+    }
+}
 
 /** Side by side, each scrolling by itself. A long list on the right goes in [rightList]. */
 @OptIn(ExperimentalFoundationApi::class)
@@ -109,18 +125,21 @@ internal fun TwoColumns(
     rightList: (LazyListScope.() -> Unit)? = null,
 ) {
     val spec = with(LocalDensity.current) { remember(this) { KeepInView(34.dp.toPx(), 40.dp.toPx()) } }
+    val leftScroll = rememberScrollState()
+    val rightScroll = rememberScrollState()
+    val listState = rememberLazyListState()
     CompositionLocalProvider(LocalBringIntoViewSpec provides spec) {
         Row(Modifier.fillMaxSize().padding(start = Edge), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
             Column(
-                Modifier.width(ColumnWidth).fillMaxHeight().focusGroup().verticalScroll(rememberScrollState()).padding(top = 16.dp, bottom = 40.dp),
+                Modifier.width(ColumnWidth).fillMaxHeight().focusGroup().fadeUnderTitle(BehindSubPage) { leftScroll.value > 0 }.verticalScroll(leftScroll).padding(top = 16.dp, bottom = 40.dp),
                 verticalArrangement = Arrangement.spacedBy(7.dp), content = left,
             )
             if (right != null) Column(
-                Modifier.width(ColumnWidth).fillMaxHeight().focusGroup().verticalScroll(rememberScrollState()).padding(top = 16.dp, bottom = 40.dp),
+                Modifier.width(ColumnWidth).fillMaxHeight().focusGroup().fadeUnderTitle(BehindSubPage) { rightScroll.value > 0 }.verticalScroll(rightScroll).padding(top = 16.dp, bottom = 40.dp),
                 verticalArrangement = Arrangement.spacedBy(5.dp), content = right,
             )
             if (rightList != null) LazyColumn(
-                Modifier.width(ColumnWidth).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(5.dp),
+                Modifier.width(ColumnWidth).fillMaxHeight().fadeUnderTitle(BehindSubPage) { listState.canScrollBackward }, state = listState, verticalArrangement = Arrangement.spacedBy(5.dp),
                 contentPadding = PaddingValues(top = 16.dp, bottom = 40.dp), content = rightList,
             )
         }

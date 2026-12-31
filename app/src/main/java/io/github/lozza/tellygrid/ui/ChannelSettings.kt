@@ -39,6 +39,8 @@ import io.github.lozza.tellygrid.data.GuideSettings
 @Composable
 internal fun ChannelSettings(
     channels: List<GuideChannel>,
+    /** The ones the Guide would show if they aren't hidden. */
+    openable: Set<String>,
     settings: GuideSettings,
     onDensityChanged: (GuideDensity) -> Unit,
     onShowAllChannelsChanged: (Boolean) -> Unit,
@@ -99,7 +101,12 @@ internal fun ChannelSettings(
                     val held = moving == channel.id
                     SettingsRow(
                         channel.name, null,
-                        value = if (held) "Moving" else if (channel.id in settings.hiddenChannelIds) "Hidden" else "Showing",
+                        value = when {
+                            held -> "Moving"
+                            channel.id in settings.hiddenChannelIds -> "Hidden"
+                            channel.id !in openable -> "Not on this TV"
+                            else -> "Showing"
+                        },
                         onClick = { if (moving != null) moving = null else options = channel },
                         height = 42.dp,
                         leading = { ChannelLeading(channel) },

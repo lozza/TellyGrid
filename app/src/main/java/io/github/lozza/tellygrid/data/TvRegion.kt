@@ -13,7 +13,7 @@ enum class TvRegion(val label: String, private val numbers: Map<String, Int> = e
     val next: TvRegion get() = entries[(ordinal + 1) % entries.size]
 
     fun applyTo(channels: List<GuideChannel>): List<GuideChannel> {
-        if (numbers.isEmpty()) return channels
+        if (numbers.isEmpty()) return channels.sortedBy { it.number }
         return channels.map { channel ->
             val number = numbers[channel.id] ?: return@map channel
             val playback = channel.playback as? PlaybackTarget.ProviderHandoff ?: return@map channel

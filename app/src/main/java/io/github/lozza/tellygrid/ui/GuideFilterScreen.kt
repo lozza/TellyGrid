@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
@@ -40,7 +39,6 @@ internal fun GuideFilterPanel(
         Box(Modifier.fillMaxSize().background(Color(0x9E0E0916))) {
             Column(Modifier.width(500.dp).fillMaxHeight().background(PanelBackground).padding(start = 32.dp, end = 32.dp, top = 48.dp)) {
                 PageTitle("What do you want to see?", "Pick a type of channel, an app, or both.")
-                Spacer(Modifier.height(14.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     Choices(Modifier.weight(1f)) {
                         filters.forEach { filter ->
@@ -63,7 +61,7 @@ internal fun GuideFilterPanel(
 @Composable
 private fun Choices(modifier: Modifier, content: @Composable ColumnScope.() -> Unit) {
     Column(
-        modifier.focusGroup().verticalScroll(rememberScrollState()).padding(start = 3.dp, end = 3.dp, top = 4.dp, bottom = 40.dp),
+        modifier.focusGroup().verticalScroll(rememberScrollState()).padding(start = 3.dp, end = 3.dp, top = 18.dp, bottom = 40.dp),
         verticalArrangement = Arrangement.spacedBy(7.dp), content = content,
     )
 }

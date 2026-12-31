@@ -92,12 +92,12 @@ fun WatchingSetupScreen(
             AppsToGet("More apps", others, onGetApp, first = false)
         }
     }
-    if (onContinue == null) SubPage("What you watch on", "Untick anything you don't use, or add something new.", onOpenPage) { ScrollingPage(content = tiles) }
+    if (onContinue == null) SubPage("What you watch on", if (free.isEmpty() && others.isEmpty()) "Untick anything you don't use." else "Untick anything you don't use, or add something new.", onOpenPage) { ScrollingPage(content = tiles) }
     else SetupPage(
         "What do you watch?",
         if (nothingYet) "You haven't got any TV apps yet. Any of these will get you started." else "These are already on your TV. Untick anything you don't use.",
     ) {
-        Box(Modifier.weight(1f)) { ScrollingPage(content = tiles) }
+        Box(Modifier.weight(1f)) { ScrollingPage(behind = Color(0xFF271A34), content = tiles) }
         LookButton("Continue", onContinue, Modifier.padding(start = Edge, top = 12.dp, bottom = 24.dp))
     }
 }

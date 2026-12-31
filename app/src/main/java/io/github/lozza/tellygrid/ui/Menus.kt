@@ -1,5 +1,6 @@
 package io.github.lozza.tellygrid.ui
 
+import java.time.LocalDate
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -74,6 +75,8 @@ internal fun TopMenu(
     menuUsable: Boolean = true,
     /** Choosing the page you're on opens it afresh, for getting out of a page inside it. */
     reopens: Boolean = false,
+    /** Off where the page has a clock of its own. */
+    clock: Boolean = true,
     extras: @Composable RowScope.() -> Unit = {},
 ) {
     val current = selectedRequester ?: remember { FocusRequester() }
@@ -96,7 +99,7 @@ internal fun TopMenu(
         }
         Spacer(Modifier.weight(1f))
         extras()
-        PageClock()
+        if (clock) PageClock()
     }
 }
 
@@ -230,6 +233,15 @@ private val longDateFormat = DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.U
 internal fun timeOfDay(instant: Instant): String = clockFormat.format(instant.atZone(localZone))
 internal fun shortDate(instant: Instant): String = shortDateFormat.format(instant.atZone(localZone))
 internal fun longDate(instant: Instant): String = longDateFormat.format(instant.atZone(localZone))
+
+/** iPlayer calls some episodes by their date, such as 31/12/2026, which reads better as 31 December. */
+internal fun plainDates(text: String): String = numericDate.replace(text) { found ->
+    val (day, month, year) = found.destructured
+    runCatching { LocalDate.of(year.toInt(), month.toInt(), day.toInt()).format(dayAndMonthFormat) }.getOrDefault(found.value)
+}
+
+private val numericDate = Regex("""\b(\d{1,2})/(\d{1,2})/(\d{4})\b""")
+private val dayAndMonthFormat = DateTimeFormatter.ofPattern("d MMMM", Locale.UK)
 
 internal fun dayAndTime(instant: Instant, now: Instant): String {
     val day = instant.atZone(localZone).toLocalDate()

@@ -1,5 +1,7 @@
 package io.github.lozza.tellygrid.ui
 
+import androidx.compose.ui.layout.FirstBaseline
+import androidx.compose.ui.layout.layout
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.animateFloatAsState
@@ -210,7 +212,7 @@ fun LauncherHomeScreen(
             // BBC publishes nothing for the TV's home screen, so its row comes from BBC's own catalogue.
             if (ProviderRegistry.bbc.packageCandidates.any(installedByPackage::containsKey)) add(
                 HomeRow("BBC iPlayer", bbcIplayerEpisodes.map { episode ->
-                    show("bbc:${episode.id}", episode.asFavourite(), episode.subtitle, episode.artworkUri) { onOpenBbcIplayerEpisode(episode) }
+                    show("bbc:${episode.id}", episode.asFavourite(), episode.subtitle?.let(::plainDates), episode.artworkUri) { onOpenBbcIplayerEpisode(episode) }
                 }),
             )
             // TiviMate gets its row from the channels it publishes, whether or not it is pinned to Home.
@@ -319,7 +321,7 @@ fun LauncherHomeScreen(
             }
             style == HomeStyle.APPS_BASICS && apps.isNotEmpty() -> {
                 BasicsHome(now, airings.firstOrNull(), appRow)
-                TopMenu(TopPage.HOME, onOpenPage, selectedRequester = menu, modifier = Modifier.onDown { toFirst() })
+                TopMenu(TopPage.HOME, onOpenPage, selectedRequester = menu, modifier = Modifier.onDown { toFirst() }, clock = false)
             }
             style == HomeStyle.CHANNELS_AND_APPS && onNowShows.isNotEmpty() -> {
                 ChannelsAndAppsHome(
@@ -400,7 +402,7 @@ fun LauncherHomeScreen(
                     }
                 }
                 // Rows pass under the menu, so it needs something behind it.
-                Box(Modifier.fillMaxWidth().height(74.dp).graphicsLayer { alpha = down.value }.background(MenuBacking))
+                Box(Modifier.fillMaxWidth().height(MenuBackingHeight).graphicsLayer { alpha = down.value }.background(MenuBacking))
                 TopMenu(
                     TopPage.HOME, onOpenPage, selectedRequester = if (side) null else menu,
                     modifier = Modifier.onDown { !channelsFirst && toBanner() || toFirst() },
@@ -414,9 +416,10 @@ fun LauncherHomeScreen(
     }
 }
 
-internal val MenuBacking = Brush.verticalGradient(0f to Color(0xFF21162E), 0.8f to Color(0xFF23172F), 1f to Color(0x0023172F))
+internal val MenuBackingHeight = 104.dp
+internal val MenuBacking = Brush.verticalGradient(0f to Color(0xFF21162E), 0.55f to Color(0xFF23172F), 1f to Color(0x0023172F))
 
-internal val GuideMenuBacking = Brush.verticalGradient(0f to Color(0xFF1B1227), 0.8f to Color(0xFF1E142B), 1f to Color(0x001E142B))
+internal val GuideMenuBacking = Brush.verticalGradient(0f to Color(0xFF1B1227), 0.55f to Color(0xFF1E142B), 1f to Color(0x001E142B))
 /** Keeps the coloured button names readable when a page runs on underneath them. */
 internal val FootBacking = Brush.verticalGradient(0f to Color(0x00472E55), 0.4f to Color(0xFF472E55), 1f to Color(0xFF4B3159))
 internal val GuideFootBacking = Brush.verticalGradient(0f to Color(0x00412B50), 0.35f to Color(0xFF412B50), 1f to Color(0xFF432C52))
@@ -609,15 +612,21 @@ private fun BrowseTile(label: String, onClick: () -> Unit, modifier: Modifier) {
     ) { Text(label, color = Paper, fontSize = 15.sp) }
 }
 
+/** Stands the writing on a line [down] from the top, however much room the TV leaves above the letters. */
+private fun Modifier.baselineAt(down: Dp): Modifier = layout { measurable, constraints ->
+    val text = measurable.measure(constraints)
+    layout(text.width, text.height) { text.place(0, down.roundToPx() - text[FirstBaseline]) }
+}
+
 /** The time, the apps, and one line about what's on. */
 @Composable
 private fun BasicsHome(now: Instant, onNow: Airing?, appRow: @Composable (Modifier) -> Unit) {
     Box(Modifier.fillMaxSize()) {
         Text(
             timeOfDay(now), color = Paper, fontSize = 118.sp, lineHeight = 118.sp, letterSpacing = (-5).sp, fontWeight = FontWeight.ExtraLight,
-            modifier = Modifier.offset(Edge - 5.dp, 131.dp),
+            modifier = Modifier.offset(x = Edge - 5.dp).baselineAt(235.dp),
         )
-        Text(longDate(now), color = Color(0xFFD8D0E4), fontSize = 17.sp, fontWeight = FontWeight.Light, modifier = Modifier.offset(Edge, 254.dp))
+        Text(longDate(now), color = Color(0xFFD8D0E4), fontSize = 17.sp, fontWeight = FontWeight.Light, modifier = Modifier.offset(x = Edge).baselineAt(270.dp))
         appRow(Modifier.offset(y = 345.dp))
         if (onNow != null) Row(Modifier.offset(Edge, 476.dp)) {
             Text("On now", color = PaperMuted, fontSize = 13.sp)

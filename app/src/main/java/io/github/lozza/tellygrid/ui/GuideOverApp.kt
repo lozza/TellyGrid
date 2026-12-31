@@ -72,8 +72,8 @@ internal fun GuideOverApp(
     MaterialTheme(typography = TellyGridTypography) {
         Box(Modifier.fillMaxSize()) {
             LiveGuide(
-                channels = channels, cursor = cursor, now = now, playingId = playingId, hasReminder = { _, _ -> false },
-                favouriteShowKeys = emptySet(), actions = emptyList(), active = true, laterHint = "OK to see more",
+                channels = channels, cursor = cursor, now = now, playingId = playingId,
+                favouriteShowKeys = emptySet(), actions = emptyList(), active = true,
                 modifier = Modifier.align(Alignment.BottomCenter),
             )
         }

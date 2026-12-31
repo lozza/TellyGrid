@@ -452,7 +452,15 @@ fun UnifiedGuideApp(
         // The player comes first: it covers whichever page started it, and Back returns to it.
         if (nativeChannel != null) {
             val channel = nativeChannel!!
-            BackHandler { nativeChannel = null }
+            BackHandler {
+                nativeChannel = null
+                // The Guide comes back on whatever was being watched, if that has changed.
+                val watched = nativeGuideChannelId
+                if (page == TopPage.GUIDE && browseFilter == null && details == null && watched != null && watched != guidePosition.channelId) {
+                    guidePosition.firstRow = null
+                    onGuideMoved(watched, null, halfHourOf(java.time.Instant.now()).toEpochMilli())
+                }
+            }
             NativeTvPlayerScreen(
                 channel = channel,
                 guideChannel = channels.firstOrNull { it.id == nativeGuideChannelId },
@@ -579,6 +587,7 @@ fun UnifiedGuideApp(
                 suggestedApps = suggestedApps,
                 selections = selections,
                 channels = guideChannels,
+                openableChannels = remember(watchableGuideChannels) { watchableGuideChannels.map { it.id }.toSet() },
                 guideSettings = guideSettings,
                 appsInUse = remember(apps, linkedProviderApps, unused) { watchingApps(apps, linkedProviderApps).count { it.packageName !in unused } },
                 onSelect = onProviderSelected,

@@ -40,6 +40,7 @@ fun SettingsScreen(
     suggestedApps: Map<ProviderId, List<InstalledTvApp>>,
     selections: Map<ProviderId, String>,
     channels: List<GuideChannel>,
+    openableChannels: Set<String>,
     guideSettings: GuideSettings,
     /** How many apps are ticked under "What you watch on". */
     appsInUse: Int,
@@ -85,6 +86,7 @@ fun SettingsScreen(
         SettingsPage.WATCHING -> return watchingSetup(::back)
         SettingsPage.CHANNELS -> return ChannelSettings(
             channels = channels,
+            openable = openableChannels,
             settings = guideSettings,
             onDensityChanged = onGuideDensityChanged,
             onShowAllChannelsChanged = onShowAllChannelsChanged,
