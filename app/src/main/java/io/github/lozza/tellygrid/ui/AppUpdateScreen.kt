@@ -2,21 +2,23 @@ package io.github.lozza.tellygrid.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -26,17 +28,16 @@ import io.github.lozza.tellygrid.update.AppUpdateState
 import io.github.lozza.tellygrid.update.AppUpdater
 import kotlinx.coroutines.launch
 
-/** One-line summary for the Settings row that opens [AppUpdateScreen]. */
+/** For the Settings row that opens [AppUpdateScreen]. */
 fun appUpdateRowDetail(): String = when (val state = AppUpdater.state) {
-    is AppUpdateState.Checking -> "Checking GitHub…"
-    is AppUpdateState.UpToDate -> "Up to date (${AppUpdater.installedVersion})"
+    is AppUpdateState.Checking -> "Checking…"
+    is AppUpdateState.UpToDate -> "Up to date"
     is AppUpdateState.Downloading -> "Downloading ${state.release.version}…"
-    else -> AppUpdater.availableUpdate?.let { "Update available: ${it.version} — you have ${AppUpdater.installedVersion}" }
-        ?: "Version ${AppUpdater.installedVersion} — check for a newer release"
+    else -> AppUpdater.availableUpdate?.let { "${it.version} is out" } ?: "See if there's a newer one"
 }
 
 @Composable
-fun AppUpdateScreen(onBack: () -> Unit) {
+fun AppUpdateScreen(onOpenPage: (TopPage) -> Unit, onBack: () -> Unit) {
     BackHandler(onBack = onBack)
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -53,64 +54,42 @@ fun AppUpdateScreen(onBack: () -> Unit) {
         onPauseOrDispose {}
     }
 
-    Column(Modifier.fillMaxSize().background(ScreenBackground).then(ScreenPadding)) {
-        ScreenTitle("APP UPDATES", "TellyGrid ${AppUpdater.installedVersion} is installed. Updates come from TellyGrid's GitHub releases.")
-        Spacer(Modifier.height(16.dp))
-
-        Text(statusLine(state), color = ScreenPaper, fontSize = 16.sp)
-        if (state is AppUpdateState.Failed) {
-            Text(state.message, color = Color(0xFFFFB4B4), fontSize = 14.sp, modifier = Modifier.padding(top = 6.dp))
-        }
-        if (state is AppUpdateState.Installing) {
-            Text(state.message, color = ScreenMuted, fontSize = 14.sp, modifier = Modifier.padding(top = 6.dp))
-        }
-        Spacer(Modifier.height(16.dp))
-
-        LazyColumn(
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-            contentPadding = PaddingValues(bottom = 28.dp),
-        ) {
-            if (release != null) {
-                item {
-                    SettingsRow(
-                        title = "Install ${release.version}",
-                        detail = if (state is AppUpdateState.Downloading) {
-                            downloadProgress(state)
-                        } else {
-                            "Download ${sizeLabel(release)} and update TellyGrid. Your settings are kept."
-                        },
-                        action = if (state is AppUpdateState.Downloading) "WAIT" else "INSTALL",
-                        onClick = {
-                            if (state !is AppUpdateState.Downloading) {
-                                scope.launch { AppUpdater.downloadAndInstall(context, release) }
-                            }
-                        },
-                        requestInitialFocus = true,
-                    )
-                }
-            }
-            item {
-                SettingsRow(
-                    title = "Check for updates",
-                    detail = "Look for a newer TellyGrid release now",
-                    action = "CHECK",
-                    onClick = { scope.launch { AppUpdater.check(context) } },
-                    requestInitialFocus = release == null,
+    SubPage("App updates", "You have ${AppUpdater.installedVersion}.", onOpenPage) {
+        TwoColumns(
+            left = {
+                if (release != null) SettingsRow(
+                    "Install ${release.version}",
+                    if (state is AppUpdateState.Downloading) downloadProgress(state) else "Your settings are kept. It's ${sizeLabel(release)}.",
+                    onClick = { if (state !is AppUpdateState.Downloading) scope.launch { AppUpdater.downloadAndInstall(context, release) } },
+                    requestInitialFocus = true,
                 )
-            }
-            if (release != null && release.notes.isNotBlank()) {
-                item {
-                    SettingsSection("What's new in ${release.version}")
-                    Text(
-                        plainNotes(release.notes),
-                        color = ScreenMuted,
-                        fontSize = 13.sp,
-                        lineHeight = 19.sp,
-                        maxLines = 9,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(top = 4.dp),
-                    )
+                SettingsRow("Check for updates", "New versions come from TellyGrid's GitHub page", onClick = { scope.launch { AppUpdater.check(context) } }, requestInitialFocus = release == null)
+                Text(statusLine(state), color = Paper, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 8.dp))
+                val message = (state as? AppUpdateState.Failed)?.message ?: (state as? AppUpdateState.Installing)?.message
+                if (message != null) Text(message, color = PaperSoft, fontSize = 12.sp, lineHeight = 17.sp)
+            },
+            right = if (release == null || release.notes.isBlank()) null else ({ WhatsNew(release) }),
+        )
+    }
+}
+
+/** The release notes, which are written in Markdown, as headings and points. */
+@Composable
+private fun WhatsNew(release: AppUpdateRelease) {
+    val lines = remember(release) {
+        release.notes.replace("\r\n", "\n").replace("**", "").replace("`", "").lines()
+            .map { it.trim() }.filter { it.isNotEmpty() }
+    }
+    Column(Modifier.fillMaxWidth().optionFill(false).padding(horizontal = 24.dp, vertical = 20.dp)) {
+        Text("What's new in ${release.version}", color = Paper, fontSize = 19.sp, letterSpacing = (-0.5).sp, fontWeight = FontWeight.Light)
+        lines.take(16).forEach { line ->
+            when {
+                line.startsWith("#") -> Text(line.trimStart('#', ' '), color = Paper, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 11.dp, bottom = 3.dp))
+                line.startsWith("- ") || line.startsWith("* ") -> Row(Modifier.padding(top = 4.dp)) {
+                    Box(Modifier.padding(top = 7.dp, end = 9.dp).size(3.5.dp).clip(CircleShape).background(Violet))
+                    Text(line.drop(2), color = Color(0xFFE3DCEE), fontSize = 12.5.sp, lineHeight = 18.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
+                else -> Text(line, color = Color(0xFFE3DCEE), fontSize = 12.5.sp, lineHeight = 18.sp, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 7.dp))
             }
         }
     }
@@ -137,16 +116,3 @@ private fun downloadProgress(state: AppUpdateState.Downloading): String {
 
 private fun sizeLabel(release: AppUpdateRelease): String =
     if (release.apkSizeBytes > 0) "%.1f MB".format(release.apkSizeBytes / (1024.0 * 1024.0)) else "the update"
-
-/** Release notes are Markdown; show them as plain text on the TV. */
-private fun plainNotes(markdown: String): String = markdown
-    .replace("\r\n", "\n")
-    .lines()
-    .joinToString("\n") { line ->
-        line.replace(Regex("^#+\\s*"), "")
-            .replace(Regex("^\\s*[-*]\\s+"), "•  ")
-            .replace("**", "")
-            .replace("`", "")
-    }
-    .replace(Regex("\n{3,}"), "\n\n")
-    .trim()

@@ -15,10 +15,13 @@ import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.setValue
@@ -30,27 +33,44 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import io.github.lozza.tellygrid.update.AppUpdater
-import io.github.lozza.tellygrid.data.GuideChannel
-import io.github.lozza.tellygrid.data.SkyGuideRepository
-import io.github.lozza.tellygrid.data.isGuideRefreshDue
-import io.github.lozza.tellygrid.data.ProviderRegistry
-import io.github.lozza.tellygrid.data.GuideViewModel
-import io.github.lozza.tellygrid.data.TvPublishedRecommendations
+import io.github.lozza.tellygrid.data.AerialListings
+import io.github.lozza.tellygrid.data.Airing
 import io.github.lozza.tellygrid.data.BbcIplayerCatalogueRepository
 import io.github.lozza.tellygrid.data.BbcIplayerEpisode
+import io.github.lozza.tellygrid.data.GUIDE_UP_TO_DATE
+import io.github.lozza.tellygrid.data.GuideChannel
+import io.github.lozza.tellygrid.data.GuideViewModel
+import io.github.lozza.tellygrid.data.Programme
 import io.github.lozza.tellygrid.data.ProviderId
+import io.github.lozza.tellygrid.data.ProviderRegistry
+import io.github.lozza.tellygrid.data.SkyGuideRepository
+import io.github.lozza.tellygrid.data.TvPublishedRecommendations
 import io.github.lozza.tellygrid.data.TvPublishedRecommendationsRepository
-import io.github.lozza.tellygrid.data.withLocalWatchNext
+import io.github.lozza.tellygrid.data.filmsOnNow
+import io.github.lozza.tellygrid.data.isGuideRefreshDue
+import io.github.lozza.tellygrid.data.isListed
+import io.github.lozza.tellygrid.data.isOnAt
+import io.github.lozza.tellygrid.data.withAerialListings
 import io.github.lozza.tellygrid.playback.AppHandoffLauncher
 import io.github.lozza.tellygrid.playback.ButtonDestination
-import io.github.lozza.tellygrid.ui.RemoteNavigation
+import io.github.lozza.tellygrid.playback.HomeButton
 import io.github.lozza.tellygrid.playback.HomeOverrideAccessibilityService
 import io.github.lozza.tellygrid.playback.NativeTvChannelLauncher
 import io.github.lozza.tellygrid.playback.ReminderScheduler
+import io.github.lozza.tellygrid.playback.Tuner
 import io.github.lozza.tellygrid.playback.TvAppDiscovery
-import io.github.lozza.tellygrid.ui.UnifiedGuideApp
+import io.github.lozza.tellygrid.playback.TvApps
+import io.github.lozza.tellygrid.playback.matchAerialChannels
+import io.github.lozza.tellygrid.ui.AppIcons
 import io.github.lozza.tellygrid.ui.HomeOverrideSetupScreen
+import io.github.lozza.tellygrid.ui.HomeStyleSetupScreen
+import io.github.lozza.tellygrid.ui.RemoteNavigation
+import io.github.lozza.tellygrid.ui.RemoteSetup
+import io.github.lozza.tellygrid.ui.TopPage
+import io.github.lozza.tellygrid.ui.UnifiedGuideApp
+import io.github.lozza.tellygrid.ui.WatchingSetupScreen
+import io.github.lozza.tellygrid.ui.WelcomeScreen
+import io.github.lozza.tellygrid.update.AppUpdater
 
 private const val TV_LISTINGS_PERMISSION = "android.permission.READ_TV_LISTINGS"
 
@@ -59,12 +79,16 @@ class MainActivity : ComponentActivity() {
     private val homePresses = mutableStateOf(0)
     private val remoteNavigation = mutableStateOf<RemoteNavigation?>(null)
     private val homeOverrideEnabled = mutableStateOf(true)
-    private val homeOverrideSkipped = mutableStateOf(false)
+    private val homeOpensTellyGrid = mutableStateOf(true)
+    /** Asked for in Settings, to use other buttons on the remote. */
+    private val settingUpButtons = mutableStateOf(false)
+    private val welcomed = mutableStateOf(true)
     private val installedAppsRefresh = mutableStateOf(0)
     private var lastGuideAttemptMillis: Long? = null
     private var lastGuideAttemptSucceeded = false
     private val packageChangeReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
+            intent.data?.schemeSpecificPart?.let(AppIcons::forget)
             installedAppsRefresh.value++
         }
     }
@@ -72,12 +96,14 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val launcher = AppHandoffLauncher(this)
-        val tiviMateRecents = io.github.lozza.tellygrid.data.TiviMateRecents(this)
         val nativeTv = NativeTvChannelLauncher(this)
         val discovery = TvAppDiscovery(this)
 
         homeOverrideEnabled.value = HomeOverrideAccessibilityService.isEnabled(this)
-        homeOverrideSkipped.value = setupPrefs().getBoolean(KEY_SETUP_SKIPPED, false)
+        // Someone who skipped this before it was a choice of its own wanted Home left alone.
+        if (!homeOverrideEnabled.value && setupPrefs().getBoolean(KEY_SETUP_SKIPPED, false)) HomeButton.setOpensTellyGrid(this, false)
+        homeOpensTellyGrid.value = HomeButton.opensTellyGrid(this)
+        welcomed.value = setupPrefs().getBoolean(KEY_WELCOMED, false) || !isFirstInstall()
         handleRemoteButton(intent)
 
         ContextCompat.registerReceiver(
@@ -108,7 +134,7 @@ class MainActivity : ComponentActivity() {
             var channels by remember { mutableStateOf(emptyList<GuideChannel>()) }
             var guideRefreshing by remember { mutableStateOf(false) }
             val guideScope = rememberCoroutineScope()
-            var guideStatus by remember { mutableStateOf("Loading the TV guide…") }
+            var guideStatus by remember { mutableStateOf<String?>(null) }
             var publishedRecommendations by remember { mutableStateOf(TvPublishedRecommendations()) }
             var bbcIplayerEpisodes by remember { mutableStateOf(emptyList<BbcIplayerEpisode>()) }
             var tvListingsAllowed by remember {
@@ -120,11 +146,34 @@ class MainActivity : ComponentActivity() {
                 tvListingsAllowed = granted
                 recommendationsRefresh.value++
             }
-            val suggestedApps = remember(appsVersion) { ProviderRegistry.all.associate { it.id to discovery.suggestedApps(it) } }
-            val installedApps = remember(appsVersion) {
-                (discovery.installedApps() + suggestedApps.values.flatten())
-                    .distinctBy { it.packageName }
-                    .sortedBy { it.label.lowercase() }
+            var apps by remember { mutableStateOf(TvApps()) }
+            var tuner by remember { mutableStateOf(Tuner()) }
+            // Asked again on every return, as the channels may just have been tuned in.
+            LaunchedEffect(recommendationsRefresh.value, tvListingsAllowed) {
+                tuner = withContext(Dispatchers.IO) { nativeTv.tuner() }
+            }
+            // Channels with nothing in the downloaded guide get the TV's own listings, where it shares them.
+            var aerialListings by remember { mutableStateOf(emptyMap<String, List<Programme>>()) }
+            LaunchedEffect(channels, tuner, guideSettings.region) {
+                if (channels.isEmpty() || tuner.channels.isEmpty()) return@LaunchedEffect
+                val blank = guideSettings.region.applyTo(channels).filter { channel -> channel.programmes.none { it.isListed } }
+                val wanted = matchAerialChannels(blank, tuner.channels).mapValues { it.value.id }
+                // Some channels only say what's on now and next, so it's asked again as time goes on.
+                repeatOnLifecycle(Lifecycle.State.STARTED) {
+                    while (true) {
+                        aerialListings = withContext(Dispatchers.IO) { AerialListings(this@MainActivity).load(wanted, java.time.Instant.now()) }
+                        delay(10 * 60_000L)
+                    }
+                }
+            }
+            val guideChannels = remember(channels, aerialListings) { channels.withAerialListings(aerialListings) }
+            // Where first setup has got to: where you live, what you watch, then how Home looks.
+            var setupStep by rememberSaveable { mutableStateOf(0) }
+            LaunchedEffect(appsVersion) {
+                // Updating one app sends a few messages in a row, so wait for the last of them.
+                if (apps.loaded) delay(500)
+                // Unchanged most of the time, and then nothing on screen has to be redrawn.
+                apps = withContext(Dispatchers.IO) { discovery.load(ProviderRegistry.all) }
             }
             val selections = guideSettings.providerSelections
 
@@ -132,18 +181,19 @@ class MainActivity : ComponentActivity() {
             suspend fun refreshGuide(force: Boolean): Boolean {
                 guideRefreshing = true
                 return try {
-                    val repository = SkyGuideRepository(this@MainActivity)
-                    if (channels.isEmpty()) {
-                        withContext(Dispatchers.IO) { repository.savedWhileLoading() }?.let { channels = it }
+                    val result = withContext(Dispatchers.IO) {
+                        SkyGuideRepository(this@MainActivity).load(force) { early ->
+                            // Something to look at straight away, on the first load only.
+                            withContext(Dispatchers.Main) { if (channels.isEmpty()) channels = early }
+                        }
                     }
-                    val result = withContext(Dispatchers.IO) { repository.load(force) }
                     channels = result.channels
-                    guideStatus = result.status
+                    guideStatus = result.status.takeIf { it != GUIDE_UP_TO_DATE }
                     result.refreshed
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (_: Exception) {
-                    guideStatus = "TV guide refresh failed"
+                    guideStatus = "Couldn't update the TV guide"
                     false
                 } finally {
                     guideRefreshing = false
@@ -185,15 +235,14 @@ class MainActivity : ComponentActivity() {
                 publishedRecommendations = if (tvListingsAllowed) {
                     withContext(Dispatchers.IO) {
                         TvPublishedRecommendationsRepository(this@MainActivity).load()
-                            .withLocalWatchNext(tiviMateRecents.load())
                     }
                 } else TvPublishedRecommendations(loaded = true)
             }
 
-            LaunchedEffect(recommendationsRefresh.value) {
-                val bbcInstalled = ProviderRegistry.bbc.packageCandidates.any { packageName ->
-                    installedApps.any { it.packageName == packageName }
-                }
+            val bbcInstalled = remember(apps) {
+                apps.installed.any { it.packageName in ProviderRegistry.bbc.packageCandidates }
+            }
+            LaunchedEffect(recommendationsRefresh.value, bbcInstalled) {
                 if (bbcInstalled) {
                     val episodes = withContext(Dispatchers.IO) {
                         BbcIplayerCatalogueRepository(this@MainActivity).load()
@@ -206,19 +255,61 @@ class MainActivity : ComponentActivity() {
                 guideViewModel.reconcileReminders(notificationsAllowed)
             }
 
-            if (!homeOverrideEnabled.value && !homeOverrideSkipped.value) {
-                // Setup: without the Home override the remote's Home button opens the stock
-                // launcher. Shown on first install and whenever the TV turns it off again, unless
-                // the user chose "Skip for now" (Settings > Home override brings it back).
-                HomeOverrideSetupScreen(
-                    onOpenAccessibilitySettings = ::openHomeOverrideSettings,
-                    onOpenAppInfo = ::openAppInfo,
-                    onCheckAgain = ::refreshHomeOverrideEnabled,
-                    onSkip = { setHomeOverrideSkipped(true) },
+            val watchingSetup: @Composable ((() -> Unit)?, (TopPage) -> Unit, () -> Unit) -> Unit = { onContinue, onOpenPage, onBack ->
+                WatchingSetupScreen(
+                    apps = apps,
+                    tuner = tuner,
+                    settings = guideSettings,
+                    onAppUsed = { packageName, used -> guideViewModel.setAppUsed(packageName, used) },
+                    onUsesAerial = { guideViewModel.setUsesAerial(it) },
+                    onFindChannels = {
+                        when {
+                            !tvListingsAllowed -> tvListingsPermissionLauncher.launch(TV_LISTINGS_PERMISSION)
+                            !openAndroidSettings() -> toast("Tune your channels in from your TV's settings, then come back here.")
+                        }
+                    },
+                    onGetApp = { app -> if (!openStorePage(app.packageName)) toast("Your TV wouldn't open its app store. Look for ${app.name} there.") },
+                    onContinue = onContinue,
+                    onOpenPage = onOpenPage,
+                    onBack = onBack,
                 )
-            } else {
+            }
+
+            val saved = rememberSaveableStateHolder()
+            if (!welcomed.value) when (setupStep) {
+                0 -> WelcomeScreen(
+                    pictureUri = remember(channels) { somethingToShow(channels) },
+                    onRegionChosen = { region ->
+                        guideViewModel.setRegion(region)
+                        setupStep = 1
+                    },
+                )
+                1 -> watchingSetup({ setupStep = 2 }, {}) { setupStep = 0 }
+                else -> HomeStyleSetupScreen(
+                    current = guideSettings.homeStyle,
+                    onPicked = { style ->
+                        guideViewModel.setHomeStyle(style)
+                        setWelcomed()
+                    },
+                    onBack = { setupStep = 1 },
+                )
+            } else if (!homeOverrideEnabled.value && (homeOpensTellyGrid.value || settingUpButtons.value)) {
+                // Until it's switched on, the remote's Home button opens the TV's own launcher.
+                // Shown on first install and whenever the TV turns it off again, unless Home was
+                // left to the TV (Settings > Home button brings it back).
+                HomeOverrideSetupScreen(
+                    reason = if (homeOpensTellyGrid.value) RemoteSetup.HOME_BUTTON else RemoteSetup.OTHER_BUTTONS,
+                    onOpenAccessibilitySettings = ::openHomeOverrideSettings,
+                    onOpenAppInfo = { openAppInfo() },
+                    onCheckAgain = ::refreshHomeOverrideEnabled,
+                    onSkip = {
+                        settingUpButtons.value = false
+                        setHomeOpensTellyGrid(false)
+                    },
+                )
+            } else saved.SaveableStateProvider("app") {
                 UnifiedGuideApp(
-                    allChannels = channels,
+                    allChannels = guideChannels,
                     guideStatus = guideStatus,
                     guideRefreshing = guideRefreshing,
                     onRefreshGuide = {
@@ -232,28 +323,8 @@ class MainActivity : ComponentActivity() {
                         }
                     },
                     onHandoff = { target -> launcher.launch(target, selections[target.provider.id]) },
-                    onLaunchInstalledApp = { app ->
-                        launcher.launch(app).also { result ->
-                            // Opening TiviMate from Apps leaves a "Resume TiviMate" card in Watch Next.
-                            if (result is io.github.lozza.tellygrid.playback.LaunchResult.Opened &&
-                                app.packageName in io.github.lozza.tellygrid.data.TiviMate.packageNames
-                            ) {
-                                val watched = tiviMateRecents.record(io.github.lozza.tellygrid.data.TiviMate.resume)
-                                publishedRecommendations = publishedRecommendations.withLocalWatchNext(listOf(watched))
-                            }
-                        }
-                    },
-                    onLaunchPublishedProgramme = { programme ->
-                        launcher.launch(programme).also { result ->
-                            // TiviMate channels opened here go to the front of Watch Next.
-                            if (result is io.github.lozza.tellygrid.playback.LaunchResult.Opened &&
-                                io.github.lozza.tellygrid.data.TiviMate.owns(programme)
-                            ) {
-                                val watched = tiviMateRecents.record(programme)
-                                publishedRecommendations = publishedRecommendations.withLocalWatchNext(listOf(watched))
-                            }
-                        }
-                    },
+                    onLaunchInstalledApp = launcher::launch,
+                    onLaunchPublishedProgramme = launcher::launch,
                     publishedRecommendations = publishedRecommendations,
                     bbcIplayerEpisodes = bbcIplayerEpisodes,
                     onLaunchBbcIplayerEpisode = { episode ->
@@ -266,19 +337,22 @@ class MainActivity : ComponentActivity() {
                     onOpenHomeSettings = {
                         openHomeRoleSettings()
                     },
-                    homeOverrideEnabled = homeOverrideEnabled.value,
-                    onEnableHomeOverride = {
-                        // Show the setup steps again (they include the Android 13+ restricted
-                        // settings instructions) rather than dropping straight into Settings.
-                        if (refreshHomeOverrideEnabled()) openHomeOverrideSettings() else setHomeOverrideSkipped(false)
-                        Unit
-                    },
+                    remoteAllowed = homeOverrideEnabled.value,
+                    homeOpensTellyGrid = homeOpensTellyGrid.value,
+                    onHomeOpensTellyGrid = ::setHomeOpensTellyGrid,
+                    onAllowRemote = { settingUpButtons.value = true },
+                    onHomeStyleChanged = guideViewModel::setHomeStyle,
+                    onOpenAppInfo = { app -> openAppInfo(app.packageName) },
+                    onLeave = { if (!isTvHome()) moveTaskToBack(true) },
                     onOpenAndroidSettings = ::openAndroidSettings,
                     launcherAppOrder = guideSettings.launcherAppOrder,
                     onLauncherAppOrderChanged = guideViewModel::setLauncherAppOrder,
                     hiddenWatchNextPackages = guideSettings.hiddenWatchNextPackages,
                     onToggleWatchNextApp = guideViewModel::toggleWatchNextApp,
-                    onResolveNativeChannel = nativeTv::resolve,
+                    onTune = nativeTv::open,
+                    tuner = tuner,
+                    onAppUsed = { packageName, used -> guideViewModel.setAppUsed(packageName, used) },
+                    watchingSetup = { onOpenPage, onBack -> watchingSetup(null, onOpenPage, onBack) },
                     onNativeChannelFallback = { channel ->
                         nativeTv.launchExternal(channel)
                             ?: io.github.lozza.tellygrid.playback.LaunchResult.Failed(
@@ -286,8 +360,7 @@ class MainActivity : ComponentActivity() {
                             )
                     },
                     providers = ProviderRegistry.all,
-                    installedApps = installedApps,
-                    suggestedApps = suggestedApps,
+                    apps = apps,
                     selections = selections,
                     guideSettings = guideSettings,
                     onProviderSelected = { providerId, packageName ->
@@ -298,8 +371,11 @@ class MainActivity : ComponentActivity() {
                     onGuideProviderFilterChanged = guideViewModel::setProviderFilter,
                     onClearGuideFilters = guideViewModel::clearFilters,
                     onGuideSearchResult = guideViewModel::openSearchResult,
-                    onGuideTimelineChanged = guideViewModel::setTimelineStart,
-                    onGuideSelectionChanged = guideViewModel::setSelection,
+                    guidePosition = guideViewModel.position,
+                    onGuideMoved = guideViewModel::moveTo,
+                    onShowAllChannelsChanged = guideViewModel::setShowAllChannels,
+                    onSearched = guideViewModel::addRecentSearch,
+                    onClearSearches = guideViewModel::clearRecentSearches,
                     onFavouriteChanged = guideViewModel::toggleFavourite,
                     onFavouriteShowChanged = guideViewModel::toggleFavouriteShow,
                     notificationsAllowed = notificationsAllowed,
@@ -333,17 +409,32 @@ class MainActivity : ComponentActivity() {
 
     /** A remote button mapped in Settings sends TellyGrid straight to a page. */
     private fun handleRemoteButton(intent: Intent?) {
+        intent?.getStringExtra(EXTRA_CHANNEL)?.let { channel ->
+            val programme = intent.getStringExtra(EXTRA_PROGRAMME)
+            intent.removeExtra(EXTRA_CHANNEL)
+            remoteNavigation.value = RemoteNavigation((remoteNavigation.value?.sequence ?: 0) + 1, null, channel, programme)
+            return
+        }
         val name = intent?.getStringExtra(EXTRA_DESTINATION) ?: return
         val destination = ButtonDestination.entries.firstOrNull { it.name == name } ?: return
         intent.removeExtra(EXTRA_DESTINATION)
         remoteNavigation.value = RemoteNavigation((remoteNavigation.value?.sequence ?: 0) + 1, destination)
     }
 
+    override fun onStart() {
+        super.onStart()
+        onScreen = true
+    }
+
+    override fun onStop() {
+        onScreen = false
+        super.onStop()
+    }
+
     override fun onResume() {
         super.onResume()
         refreshHomeOverrideEnabled()
         recommendationsRefresh.value++
-        installedAppsRefresh.value++
     }
 
     override fun onDestroy() {
@@ -352,13 +443,33 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun refreshHomeOverrideEnabled(): Boolean =
-        HomeOverrideAccessibilityService.isEnabled(this).also { homeOverrideEnabled.value = it }
+        HomeOverrideAccessibilityService.isEnabled(this).also {
+            homeOverrideEnabled.value = it
+            if (it) settingUpButtons.value = false
+        }
 
     private fun setupPrefs() = getSharedPreferences(SETUP_PREFS, Context.MODE_PRIVATE)
 
-    private fun setHomeOverrideSkipped(skipped: Boolean) {
-        setupPrefs().edit().putBoolean(KEY_SETUP_SKIPPED, skipped).apply()
-        homeOverrideSkipped.value = skipped
+    /** Someone updating has been here a while and doesn't need welcoming. */
+    private fun isFirstInstall(): Boolean = runCatching {
+        packageManager.getPackageInfo(packageName, 0).let { it.firstInstallTime == it.lastUpdateTime }
+    }.getOrDefault(false)
+
+    private fun setWelcomed() {
+        setupPrefs().edit().putBoolean(KEY_WELCOMED, true).apply()
+        welcomed.value = true
+    }
+
+    private fun setHomeOpensTellyGrid(opens: Boolean) {
+        HomeButton.setOpensTellyGrid(this, opens)
+        homeOpensTellyGrid.value = opens
+    }
+
+    /** A good picture for the welcome screen, from whatever is on now. */
+    private fun somethingToShow(channels: List<GuideChannel>): String? {
+        val now = java.time.Instant.now()
+        val onNow = channels.take(30).mapNotNull { channel -> channel.programmes.firstOrNull { it.imageUri != null && it.isOnAt(now) }?.let { Airing(channel, it) } }
+        return (filmsOnNow(channels, now).firstOrNull { it.programme.imageUri != null } ?: onNow.firstOrNull())?.programme?.imageUri
     }
 
     /**
@@ -366,13 +477,29 @@ class MainActivity : ComponentActivity() {
      * service is blocked ("restricted setting") until the user picks Allow restricted settings
      * from the ⋮ menu on this page.
      */
-    private fun openAppInfo(): Boolean =
+    private fun openAppInfo(app: String = packageName): Boolean =
         runCatching {
             startActivity(
-                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.fromParts("package", packageName, null))
+                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.fromParts("package", app, null))
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             )
         }.isSuccess
+
+    /** Whether the TV's Home button already ends up here, so there is nowhere for Back to go. */
+    private fun isTvHome(): Boolean = homeOverrideEnabled.value && homeOpensTellyGrid.value ||
+        packageManager.resolveActivity(
+            Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME),
+            PackageManager.MATCH_DEFAULT_ONLY,
+        )?.activityInfo?.packageName == packageName
+
+    private fun toast(message: String) = Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+
+    private fun openStorePage(app: String): Boolean =
+        listOf("market://details?id=$app", "https://play.google.com/store/apps/details?id=$app").any { link ->
+            runCatching {
+                startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(link)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }.isSuccess
+        }
 
     private fun openHomeRoleSettings() {
         if (android.os.Build.VERSION.SDK_INT >= 29) {
@@ -420,11 +547,20 @@ class MainActivity : ComponentActivity() {
     }
 
     companion object {
+        /** Whether TellyGrid is what's being looked at. */
+        @Volatile var onScreen = false
+            private set
+
         /** Name of the [ButtonDestination] a mapped remote button should open. */
         const val EXTRA_DESTINATION = "io.github.lozza.tellygrid.extra.DESTINATION"
 
+        /** A channel, and what's on it, picked from the small guide over another app. */
+        const val EXTRA_CHANNEL = "io.github.lozza.tellygrid.extra.CHANNEL"
+        const val EXTRA_PROGRAMME = "io.github.lozza.tellygrid.extra.PROGRAMME"
+
         private const val SETUP_PREFS = "home_override_setup"
         private const val KEY_SETUP_SKIPPED = "skipped"
+        private const val KEY_WELCOMED = "welcomed"
 
         /** Placeholder activities some TV builds register for Settings actions they don't support. */
         private val SETTINGS_STUB_PACKAGES = setOf("com.google.android.tv.frameworkpackagestubs")

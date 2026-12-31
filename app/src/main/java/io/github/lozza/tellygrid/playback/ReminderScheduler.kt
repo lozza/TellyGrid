@@ -86,11 +86,12 @@ class ReminderScheduler(private val context: Context) {
         internal fun showNotification(context: Context, channel: String, title: String) {
             if (!notificationsAllowed(context)) return
             // Android TV files notifications away without showing them, so say it on screen as well.
-            Toast.makeText(context, "About to start on $channel: $title", Toast.LENGTH_LONG).show()
+            // TellyGrid puts up its own card when it's the one on screen.
+            if (!MainActivity.onScreen) Toast.makeText(context, "About to start on $channel: $title", Toast.LENGTH_LONG).show()
             val manager = context.getSystemService(NotificationManager::class.java)
             manager.createNotificationChannel(
                 NotificationChannel(CHANNEL_ID, "Programme reminders", NotificationManager.IMPORTANCE_DEFAULT).apply {
-                    description = "Alerts for programmes saved in TellyGrid"
+                    description = "A nudge just before something you wanted to watch"
                 },
             )
             val openApp = PendingIntent.getActivity(

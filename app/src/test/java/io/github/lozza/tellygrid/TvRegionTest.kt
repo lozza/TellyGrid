@@ -61,7 +61,7 @@ class TvRegionTest {
         val four = channels.named("channel-4")
         assertEquals("five", tunerChannelsFrom(channels, four, 1).first().id)
         assertEquals("itv1", tunerChannelsFrom(channels, four, -1).first().id)
-        assertEquals("bbc-parliament", tunerChannelsFrom(channels, channels.named("bbc-one"), -1).first().id)
+        assertEquals("gb-news", tunerChannelsFrom(channels, channels.named("bbc-one"), -1).first().id)
         assertTrue(tunerChannelsFrom(channels, four, 1).all { it.freeviewNumber != null })
     }
 
@@ -69,14 +69,14 @@ class TvRegionTest {
     fun `no signal is only shown when the tuner reports a lasting problem`() {
         assertNull(noSignalDelayMillis(null))
         assertNull(noSignalDelayMillis(android.media.tv.TvInputManager.VIDEO_UNAVAILABLE_REASON_AUDIO_ONLY))
-        assertEquals(3_000L, noSignalDelayMillis(android.media.tv.TvInputManager.VIDEO_UNAVAILABLE_REASON_WEAK_SIGNAL))
-        assertEquals(10_000L, noSignalDelayMillis(android.media.tv.TvInputManager.VIDEO_UNAVAILABLE_REASON_TUNING))
+        assertEquals(15_000L, noSignalDelayMillis(android.media.tv.TvInputManager.VIDEO_UNAVAILABLE_REASON_WEAK_SIGNAL))
+        assertEquals(15_000L, noSignalDelayMillis(android.media.tv.TvInputManager.VIDEO_UNAVAILABLE_REASON_TUNING))
     }
 
     @Test
     fun `Home ignores passing focus until the old spot is highlighted again`() {
         val focus = HomeFocus().apply { focused("ON NOW:3"); beginRestore() }
-        focus.focused(HomeFocus.TOP)
+        focus.focused(HomeFocus.FIRST)
         assertEquals("ON NOW:3", focus.key)
         focus.focused("ON NOW:3")
         assertFalse(focus.restoring)

@@ -12,6 +12,7 @@ enum class ProviderId {
     DISCOVERY_PLUS,
     HBO_MAX,
     PLUTO_TV,
+    FREEVIEW,
     OWNED_STREAM
 }
 
@@ -69,15 +70,6 @@ data class ProviderProgrammeIntent(
 
 sealed interface PlaybackTarget {
     /**
-     * Use only for media the app owner is contractually allowed to distribute.
-     * A manifest URL being technically reachable is not permission to restream it.
-     */
-    data class LicensedStream(
-        val streamUri: String,
-        val drmLicenseUri: String? = null,
-    ) : PlaybackTarget
-
-    /**
      * `channelUri` stays null until a provider channel link has been verified on a
      * supported TV device; the installed app remains the safe fallback.
      */
@@ -92,12 +84,6 @@ sealed interface PlaybackTarget {
         val programmeIntent: ProviderProgrammeIntent? = null,
         /** Freeview logical channel number used for local in-app TV-tuner playback. */
         val terrestrialLcn: Int? = null,
-    ) : PlaybackTarget
-
-    /** A channel row published by an installed app (e.g. TiviMate); opens via the app's own intent. */
-    data class PublishedChannel(
-        val programme: TvPublishedProgramme,
-        val appLabel: String,
     ) : PlaybackTarget
 
     data class Unavailable(val reason: String) : PlaybackTarget
@@ -122,9 +108,10 @@ private const val LISTINGS_UNAVAILABLE_SUFFIX = "-listings-unavailable"
 fun listingsUnavailable(id: String, providerLabel: String, now: Instant) = Programme(
     id = "$id$LISTINGS_UNAVAILABLE_SUFFIX",
     title = "Listings unavailable",
-    synopsis = "This channel is available through $providerLabel.",
-    startsAt = now,
-    endsAt = now.plusSeconds(24 * 60 * 60),
+    synopsis = "Watch it on $providerLabel.",
+    // From the left-hand edge of the Guide.
+    startsAt = halfHourOf(now),
+    endsAt = halfHourOf(now).plusSeconds(24 * 60 * 60),
 )
 
 val Programme.isListed: Boolean get() = !id.endsWith(LISTINGS_UNAVAILABLE_SUFFIX)

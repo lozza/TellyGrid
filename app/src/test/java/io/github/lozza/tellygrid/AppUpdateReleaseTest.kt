@@ -16,6 +16,8 @@ class AppUpdateReleaseTest {
         assertTrue(isNewerVersion("0.8.1-alpha.8.1", "0.8.0-alpha.8"))
         assertTrue(isNewerVersion("0.7.0-alpha.10", "0.7.0-alpha.9"))
         assertTrue(isNewerVersion("0.7.0", "0.7.0-alpha.7"))
+        assertTrue(isNewerVersion("0.9.0-beta.1", "0.8.6-alpha.8.6"))
+        assertTrue(isNewerVersion("0.9.0-beta.2", "0.9.0-beta.1"))
         assertTrue(isNewerVersion("v1.0.0", "0.9.9"))
         assertFalse(isNewerVersion("0.7.0-alpha.7", "0.7.0-alpha.7"))
         assertFalse(isNewerVersion("0.6.0-alpha.6", "0.7.0-alpha.7"))

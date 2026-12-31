@@ -36,16 +36,13 @@ fun searchGuide(
     if (needle.isBlank()) return emptyList()
 
     val matches = channels.flatMap { channel ->
+        val channelMatches = channel.name.contains(needle, ignoreCase = true) || channel.providerLabel.contains(needle, ignoreCase = true)
         channel.programmes.asSequence()
-            .filter { it.endsAt > now }
+            .filter { it.endsAt > now && !it.title.startsWith("programmes start", ignoreCase = true) }
             .filter { programme ->
-                listOf(
-                    programme.title,
-                    programme.synopsis,
-                    programme.episodeLabel.orEmpty(),
-                    channel.name,
-                    channel.providerLabel,
-                ).any { it.normalisedSearchText().contains(needle) }
+                channelMatches || programme.title.contains(needle, ignoreCase = true) ||
+                    programme.synopsis.contains(needle, ignoreCase = true) ||
+                    programme.episodeLabel?.contains(needle, ignoreCase = true) == true
             }
             .map { programme -> GuideSearchResult(channel, programme) }
             .toList()
@@ -61,7 +58,9 @@ fun searchGuide(
                 GuideSearchSection.LATER -> result.programme.startsAt > now.plus(startingSoonWindow)
             }
         }.sortedWith(
-            compareBy<GuideSearchResult> { it.programme.startsAt }
+            // Everything on now is as current as the rest, so shows called that come first.
+            compareBy<GuideSearchResult> { section == GuideSearchSection.ON_NOW && !it.programme.title.contains(needle, ignoreCase = true) }
+                .thenBy { if (section == GuideSearchSection.ON_NOW) Instant.EPOCH else it.programme.startsAt }
                 .thenBy { it.channel.number }
                 .thenBy { it.programme.title },
         )

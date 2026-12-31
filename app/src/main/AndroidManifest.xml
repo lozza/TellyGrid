@@ -41,7 +41,7 @@
                 android:mimeType="vnd.android.cursor.item/channel"
                 android:scheme="content" />
         </intent>
-        <!-- Routes into the TV's Accessibility settings for the Home override setup screen. -->
+        <!-- Routes into the TV's Accessibility settings for the Home button setup screen. -->
         <intent>
             <action android:name="android.settings.ACCESSIBILITY_TV_OEM_LINK" />
         </intent>
@@ -50,6 +50,10 @@
         </intent>
         <intent>
             <action android:name="android.settings.SETTINGS" />
+        </intent>
+        <!-- Speaking a search instead of typing it. -->
+        <intent>
+            <action android:name="android.speech.action.RECOGNIZE_SPEECH" />
         </intent>
         <package android:name="uk.co.freeview.bbc" />
         <package android:name="uk.co.freeview.itv" />
@@ -67,6 +71,8 @@
         <package android:name="com.wbd.stream" />
         <package android:name="uk.co.freeview.uktv" />
         <package android:name="tv.pluto.android" />
+        <!-- Philips keeps its aerial channels and listings here. -->
+        <provider android:authorities="org.droidtv.epgdvb" />
     </queries>
 
     <application

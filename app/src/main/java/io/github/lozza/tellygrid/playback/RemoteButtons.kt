@@ -6,10 +6,13 @@ import android.view.KeyEvent
 /** Pages a remote button can be set to open. */
 enum class ButtonDestination(val label: String) {
     HOME("Home"),
+    GUIDE("TV guide"),
+    FAVOURITES("Watchlist"),
     APPS("Apps"),
-    GUIDE("TV Guide"),
-    FAVOURITES("Favourites"),
+    SEARCH("Search"),
     SETTINGS("Settings"),
+    /** Drawn over the app that's playing, instead of leaving it. */
+    SMALL_GUIDE("Small guide over apps"),
 }
 
 /**
@@ -66,9 +69,12 @@ object RemoteButtons {
 
     /** What a button already does inside TellyGrid, which a mapping would replace. */
     private val IN_APP_USES = mapOf(
-        KeyEvent.KEYCODE_MEDIA_RECORD to "Record also adds favourites in TellyGrid",
+        KeyEvent.KEYCODE_MEDIA_RECORD to "Record also adds to your Watchlist in TellyGrid",
         KeyEvent.KEYCODE_INFO to "Info also opens programme options in TellyGrid",
         KeyEvent.KEYCODE_MENU to "Menu also opens options in TellyGrid",
+        KeyEvent.KEYCODE_PROG_RED to "Red also adds to your Watchlist in the Guide",
+        KeyEvent.KEYCODE_PROG_GREEN to "Green also sets reminders in the Guide",
+        KeyEvent.KEYCODE_PROG_BLUE to "Blue also opens options in the Guide",
     )
 
     fun canRemap(keyCode: Int): Boolean = keyCode !in RESERVED && !isDigit(keyCode)
@@ -120,6 +126,28 @@ object RemoteButtonStore {
         }
         prefs(context).edit().putStringSet(KEY, RemoteButtons.encode(updated)).apply()
         cache = updated
+    }
+
+    private fun prefs(context: Context) =
+        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+}
+
+/**
+ * What the remote's Home button opens. Separate from the switch in Android's Accessibility settings,
+ * so someone can use Remote buttons and keep the TV's own home screen.
+ */
+object HomeButton {
+    private const val PREFS = "home_override_setup"
+    private const val KEY = "home_opens_tellygrid"
+
+    @Volatile private var cache: Boolean? = null
+
+    /** Until it's been chosen, being switched on at all means TellyGrid, as it always has. */
+    fun opensTellyGrid(context: Context): Boolean = cache ?: prefs(context).getBoolean(KEY, true).also { cache = it }
+
+    fun setOpensTellyGrid(context: Context, opens: Boolean) {
+        prefs(context).edit().putBoolean(KEY, opens).apply()
+        cache = opens
     }
 
     private fun prefs(context: Context) =

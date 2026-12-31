@@ -186,12 +186,12 @@ class AppHandoffLauncher(private val context: Context) {
     /** Launch the provider-issued intent carried by an Android TV Home card. */
     fun launch(programme: TvPublishedProgramme): LaunchResult {
         val intent = runCatching { Intent.parseUri(programme.intentUri, Intent.URI_INTENT_SCHEME) }
-            .getOrNull() ?: return LaunchResult.Failed("Invalid TV recommendation link")
+            .getOrNull() ?: return LaunchResult.Failed("That link doesn't work any more")
         if (programme.packageName.isBlank() ||
             intent.component?.packageName?.let { it != programme.packageName } == true ||
             intent.`package`?.let { it != programme.packageName } == true ||
             intent.selector != null
-        ) return LaunchResult.Failed("Recommendation does not target its provider app")
+        ) return LaunchResult.Failed("That link doesn't work any more")
         intent.setPackage(programme.packageName)
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         return if (tryStart(intent)) LaunchResult.Opened(programme.title)

@@ -13,12 +13,16 @@ import java.time.ZoneId
  * don't cover it. Starting on the first listed day instead hid TODAY once the
  * listings went out of date, leaving no way back to the current time.
  */
-fun guideStripDates(today: LocalDate): List<LocalDate> = List(3) { today.plusDays(it.toLong()) }
+fun guideStripDates(today: LocalDate, channels: List<GuideChannel>, zone: ZoneId): List<LocalDate> {
+    val dayAfterTomorrow = today.plusDays(2)
+    // The feed usually covers two days, and its last programmes run on past midnight.
+    // Only offer the third day when its evening, where the day opens, has something on.
+    val evening = timelineStartForGuideDate(dayAfterTomorrow, zone)
+    val hasThirdDay = channels.any { channel -> channel.programmes.any { it.isListed && it.startsAt >= evening } }
+    return listOfNotNull(today, today.plusDays(1), dayAfterTomorrow.takeIf { hasThirdDay })
+}
 
-/** True when a remembered guide position has completely passed and should jump back to now. */
-fun isGuideWindowOver(windowStart: Instant, windowLength: Duration, now: Instant): Boolean =
-    windowStart.plus(windowLength) <= now
-
+private val EVENING: LocalTime = LocalTime.of(19, 0)
 private const val GUIDE_REFRESH_INTERVAL_MILLIS = 2 * 60 * 60 * 1000L
 private const val GUIDE_RETRY_INTERVAL_MILLIS = 2 * 60 * 1000L
 
@@ -36,28 +40,61 @@ fun isGuideRefreshDue(lastAttemptMillis: Long?, lastAttemptSucceeded: Boolean, n
         elapsed >= if (lastAttemptSucceeded) GUIDE_REFRESH_INTERVAL_MILLIS else GUIDE_RETRY_INTERVAL_MILLIS
 }
 
-/** Where pressing Right on the last tile on screen goes: the new window start and the selected programme. */
+/** Where a Left or Right press goes: the window's start and the selected programme. */
 data class GuideStep(val windowStart: Instant, val programme: Programme?)
 
+private val HALF_HOUR: Duration = Duration.ofMinutes(30)
+
+/** The half hour [time] falls in. Every UK time zone offset is a whole hour, so UTC will do. */
+fun halfHourOf(time: Instant): Instant = Instant.ofEpochSecond(Math.floorDiv(time.epochSecond, 1800L) * 1800L)
+
 /**
- * Moves on to the programme after [current], scrolling at least half an hour and far enough
- * to show the next programme's first half hour. The selection never goes back in time.
+ * Right: the programme after [current]. The window only moves when that one would be squeezed
+ * against the right-hand edge, and then it goes to the left, with what follows in view.
+ * Null at the end of the listings, so there is no scrolling off into nothing.
  */
-fun stepLater(
-    programmes: List<Programme>,
-    current: Programme?,
-    windowStart: Instant,
-    windowLength: Duration,
-): GuideStep {
-    val halfHour = Duration.ofMinutes(30)
-    val soonest = windowStart.plus(halfHour)
-    val next = current?.let { from -> programmes.filter { it.startsAt >= from.endsAt }.minByOrNull { it.startsAt } }
-        // Nothing listed after this: keep it selected for as long as it is on screen.
-        ?: return GuideStep(soonest, current?.takeIf { it.endsAt > soonest })
-    val nextHalfHour = Instant.ofEpochSecond(Math.floorDiv(next.startsAt.epochSecond, 1800L) * 1800L)
-    return GuideStep(maxOf(soonest, nextHalfHour.plus(halfHour).minus(windowLength)), next)
+fun stepLater(programmes: List<Programme>, current: Programme?, windowStart: Instant, windowLength: Duration): GuideStep? {
+    val from = current?.endsAt ?: windowStart
+    val next = programmes.firstOrNull { it.startsAt >= from } ?: return null
+    val windowEnd = windowStart.plus(windowLength)
+    val readable = next.endsAt <= windowEnd && next.startsAt < windowEnd || next.startsAt.plus(HALF_HOUR) <= windowEnd
+    return GuideStep(if (readable) windowStart else maxOf(windowStart, halfHourOf(next.startsAt)), next)
 }
 
-/** The start of a local guide day, including the correct Europe/London DST offset. */
+/**
+ * Left: the programme before [current], going back no further than [earliest] (now). Null when
+ * there is nothing earlier, which is when Left moves on to the channel's name.
+ */
+fun stepEarlier(programmes: List<Programme>, current: Programme?, windowStart: Instant, earliest: Instant): GuideStep? {
+    val before = current?.startsAt ?: windowStart
+    val previous = programmes.lastOrNull { it.startsAt < before && it.endsAt > earliest }
+        // Nothing before it, but it began off screen: bring its start into view.
+        ?: return current?.takeIf { it.startsAt < windowStart && windowStart > earliest }
+            ?.let { GuideStep(maxOf(earliest, halfHourOf(it.startsAt)), it) }
+    return GuideStep(if (previous.startsAt >= windowStart) windowStart else minOf(windowStart, maxOf(earliest, halfHourOf(previous.startsAt))), previous)
+}
+
+/** What to select on another channel when moving up or down: whatever is on at [at], or the nearest. */
+fun programmeNear(programmes: List<Programme>, at: Instant, windowStart: Instant, windowLength: Duration): Programme? {
+    val windowEnd = windowStart.plus(windowLength)
+    val visible = programmes.filter { it.endsAt > windowStart && it.startsAt < windowEnd }
+    return visible.firstOrNull { it.startsAt <= at && at < it.endsAt }
+        ?: visible.minByOrNull { Duration.between(at, it.startsAt).abs() }
+}
+
+/** The channel for a number typed on the remote, or the next one up if there isn't one. */
+fun channelIndexForNumber(channels: List<GuideChannel>, number: Int): Int? {
+    channels.indexOfFirst { it.number == number }.takeIf { it >= 0 }?.let { return it }
+    return channels.withIndex().filter { it.value.number > number }.minByOrNull { it.value.number }?.index
+        ?: channels.lastIndex.takeIf { it >= 0 }
+}
+
+/** Whether this TV can open the channel: through the aerial, if it's one of the [tuned] ones, or in an app. */
+fun GuideChannel.canWatch(installedProviders: Set<ProviderId>, tuned: Set<String>): Boolean = when (val target = playback) {
+    is PlaybackTarget.ProviderHandoff -> id in tuned || target.provider.id in installedProviders
+    is PlaybackTarget.Unavailable -> false
+}
+
+/** Where a day opens in the Guide: 7pm, when most people watch, in local time. */
 fun timelineStartForGuideDate(date: LocalDate, zone: ZoneId): Instant =
-    date.atTime(LocalTime.MIDNIGHT).atZone(zone).toInstant()
+    date.atTime(EVENING).atZone(zone).toInstant()

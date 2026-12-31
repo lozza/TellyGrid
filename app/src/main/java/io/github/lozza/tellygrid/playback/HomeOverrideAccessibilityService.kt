@@ -11,8 +11,13 @@ import android.text.TextUtils
 import android.view.KeyEvent
 import android.view.accessibility.AccessibilityEvent
 import io.github.lozza.tellygrid.MainActivity
+import io.github.lozza.tellygrid.data.GuideChannel
+import io.github.lozza.tellygrid.data.Programme
 
 /**
+ * TellyGrid's one switch in Android's Accessibility settings. It looks after the Home button and the
+ * buttons set up in Settings, each of which is its own choice there.
+ *
  * Optional launcher fallback for Android TV builds that refuse to persist a
  * third-party Home role. The stock launcher stays installed, while the Home
  * key is swallowed and TellyGrid is opened instead, after the user explicitly
@@ -27,6 +32,7 @@ class HomeOverrideAccessibilityService : AccessibilityService() {
     /** A remapped button that is still held down; its repeats and release are swallowed. */
     private var heldKey: Int? = null
     private var stockLaunchers: Set<String> = KNOWN_STOCK_LAUNCHERS
+    private val smallGuide by lazy { OverAppsGuideWindow(this, ::openChannel) }
 
     override fun onServiceConnected() {
         super.onServiceConnected()
@@ -36,6 +42,9 @@ class HomeOverrideAccessibilityService : AccessibilityService() {
     override fun onKeyEvent(event: KeyEvent): Boolean {
         val keyCode = event.keyCode
         if (keyCode == KeyEvent.KEYCODE_HOME) {
+            // Left to the TV, if that's what was picked in Settings.
+            smallGuide.hide()
+            if (!HomeButton.opensTellyGrid(this)) return false
             if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) launchTellyGrid()
             // Consume down, repeats (long press) and up so the system never starts its own Home.
             return true
@@ -70,10 +79,27 @@ class HomeOverrideAccessibilityService : AccessibilityService() {
     }
 
     private fun openDestination(destination: ButtonDestination) {
+        if (destination == ButtonDestination.SMALL_GUIDE) {
+            if (smallGuide.isShown) return smallGuide.hide()
+            // The whole guide does instead, if TellyGrid is already up or there are no listings to hand.
+            if (!MainActivity.onScreen && smallGuide.show()) return
+            return openDestination(ButtonDestination.GUIDE)
+        }
+        smallGuide.hide()
+        openTellyGrid { putExtra(MainActivity.EXTRA_DESTINATION, destination.name) }
+    }
+
+    /** Through TellyGrid, which knows whether it's the aerial or an app. */
+    private fun openChannel(channel: GuideChannel, programme: Programme?) = openTellyGrid {
+        putExtra(MainActivity.EXTRA_CHANNEL, channel.id)
+        putExtra(MainActivity.EXTRA_PROGRAMME, programme?.id)
+    }
+
+    private fun openTellyGrid(extras: Intent.() -> Unit) {
         startActivity(
             Intent(this, MainActivity::class.java).apply {
                 action = Intent.ACTION_MAIN
-                putExtra(MainActivity.EXTRA_DESTINATION, destination.name)
+                extras()
                 addFlags(
                     Intent.FLAG_ACTIVITY_NEW_TASK or
                         Intent.FLAG_ACTIVITY_CLEAR_TOP or
@@ -89,10 +115,16 @@ class HomeOverrideAccessibilityService : AccessibilityService() {
         // Safety net for paths that bypass the key, e.g. Back out of an app when
         // the stock launcher is still the system default Home.
         val pkg = event?.packageName?.toString() ?: return
-        if (pkg in stockLaunchers) launchTellyGrid(debounce = false)
+        if (pkg != packageName && pkg !in SYSTEM_PACKAGES) OverAppsGuide.appOnScreen(pkg)
+        if (pkg in stockLaunchers && HomeButton.opensTellyGrid(this)) launchTellyGrid(debounce = false)
     }
 
     override fun onInterrupt() = Unit
+
+    override fun onDestroy() {
+        smallGuide.hide()
+        super.onDestroy()
+    }
 
     private fun launchTellyGrid(debounce: Boolean = true) {
         val now = SystemClock.uptimeMillis()
@@ -123,6 +155,9 @@ class HomeOverrideAccessibilityService : AccessibilityService() {
     }.getOrDefault(emptySet())
 
     companion object {
+        /** Volume bars, messages and the like, which come and go over whatever is on. */
+        private val SYSTEM_PACKAGES = setOf("android", "com.android.systemui")
+
         /** True when the user has switched this service on in Android's Accessibility settings. */
         fun isEnabled(context: Context): Boolean {
             val expected = ComponentName(context, HomeOverrideAccessibilityService::class.java)

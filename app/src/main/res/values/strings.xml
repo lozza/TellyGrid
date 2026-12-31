@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">TellyGrid</string>
-    <string name="home_override_accessibility_label">TellyGrid Home button override</string>
-    <string name="home_override_accessibility_description">Opens TellyGrid when the Android TV Home button is pressed, so TellyGrid stays your home screen, and lets you set other remote buttons to open TellyGrid pages. It does not read or record screen content.</string>
+    <string name="home_override_accessibility_label">TellyGrid</string>
+    <string name="home_override_accessibility_description">Lets the Home button and other buttons on your remote open TellyGrid. You choose which ones in TellyGrid\'s settings. It can\'t see what\'s on your screen.</string>
 </resources>
