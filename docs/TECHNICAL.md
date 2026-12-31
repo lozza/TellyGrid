@@ -1,6 +1,6 @@
 # TellyGrid technical notes
 
-For installation and current issues, see the [setup guide](../README.md#setup). This page records the available test results and describes the code paths in alpha 8.8.
+For installation and current issues, see the [setup guide](../README.md#setup). This page records the available test results and describes the code paths in 0.9.0 beta 1.
 
 ## Test record
 

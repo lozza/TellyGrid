@@ -22,7 +22,7 @@ You'll need Android TV or Google TV running Android 8 or later.
 - **Guide** shows UK listings for the channels your TV can open. Type a channel number on the remote to jump to it, or hold OK on a programme for its details. While you watch through the aerial, OK brings the guide up over the picture. TellyGrid uses the TV tuner or a link to the provider app where the device and app support it. Some choices open the provider's home screen.
 - **Watchlist** keeps the shows you want to watch, and your reminders. In the Guide or live TV, press red to add a show or green for a reminder. If your remote has no coloured buttons, hold OK. TellyGrid doesn't record.
 
-TellyGrid is tested by hand on one TV, a Philips Freeview Play set running Android 11. Playback links, tuner support and remote shortcuts can behave differently on other TVs and boxes. The [technical notes](docs/TECHNICAL.md) list what has been checked.
+TellyGrid is in beta. It's tested by hand on one TV, a Philips Freeview Play set running Android 11. Playback links, tuner support and remote shortcuts can behave differently on other TVs and boxes. The [technical notes](docs/TECHNICAL.md) list what has been checked.
 
 BBC One and ITV1 listings are for London. **Settings → Where you live** changes the channel numbers for Scotland and Wales.
 
