@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.sp
 import io.github.lozza.tellygrid.data.GuideChannel
 import io.github.lozza.tellygrid.data.GuideDensity
 import io.github.lozza.tellygrid.data.GuideSettings
+import io.github.lozza.tellygrid.data.hdNumber
 
 /** Which channels the Guide shows, in what order, and how many fit on the screen. */
 @Composable
@@ -70,7 +71,7 @@ internal fun ChannelSettings(
 
     options?.let { channel ->
         val isHidden = channel.id in settings.hiddenChannelIds
-        OptionsPanel(channel.name, { options = null }, detail = "Channel ${channel.number}") {
+        OptionsPanel(channel.name, { options = null }, detail = channel.hdNumber?.let { "Channel ${channel.number}, or $it in HD" } ?: "Channel ${channel.number}") {
             OptionRow("Move it", { options = null; moving = channel.id }, initialFocus = true)
             OptionRow(if (isHidden) "Show in the TV guide" else "Hide from the TV guide", { options = null; onToggleHidden(channel.id) })
         }
