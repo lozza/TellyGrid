@@ -44,7 +44,7 @@ internal fun OptionsPanel(
         Box(Modifier.fillMaxSize().background(PageDim)) {
             Column(
                 Modifier.align(Alignment.CenterEnd).width(340.dp).fillMaxHeight().background(PanelBackground).focusGroup()
-                    .padding(horizontal = 32.dp, vertical = 48.dp),
+                    .padding(start = 32.dp, end = 32.dp, top = 44.dp, bottom = 22.dp),
             ) {
                 if (picture != null) {
                     // Gives up some height when a long title and all the options need it.

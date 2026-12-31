@@ -48,6 +48,7 @@ import io.github.lozza.tellygrid.data.searchResultTimelineStart
 import io.github.lozza.tellygrid.playback.ButtonDestination
 import io.github.lozza.tellygrid.playback.InstalledTvApp
 import io.github.lozza.tellygrid.playback.LaunchResult
+import io.github.lozza.tellygrid.playback.OverAppsGuide
 import io.github.lozza.tellygrid.playback.NativeTvChannel
 import io.github.lozza.tellygrid.playback.Tuner
 import io.github.lozza.tellygrid.playback.TvApps
@@ -55,7 +56,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /** One press of a mapped remote button; [sequence] makes repeat presses of the same button count. */
-data class RemoteNavigation(val sequence: Int, val destination: ButtonDestination)
+data class RemoteNavigation(
+    val sequence: Int,
+    /** The page to go to, or null for a channel. */
+    val destination: ButtonDestination?,
+    val channelId: String? = null,
+    val programmeId: String? = null,
+)
 
 private fun InstalledTvApp.isFreeviewWrapper(): Boolean {
     val searchable = "$label $packageName".lowercase()
@@ -220,6 +227,7 @@ fun UnifiedGuideApp(
                 ButtonDestination.GUIDE -> TopPage.GUIDE
                 ButtonDestination.SEARCH -> TopPage.SEARCH
                 ButtonDestination.SETTINGS -> TopPage.SETTINGS
+                ButtonDestination.SMALL_GUIDE -> TopPage.GUIDE
             },
         )
     }
@@ -258,6 +266,7 @@ fun UnifiedGuideApp(
     val watchableGuideChannels = remember(guideChannels, watchable) {
         if (watchable.size == channels.size) guideChannels else watchable + guideChannels.drop(channels.size)
     }
+    LaunchedEffect(shownOnHome) { OverAppsGuide.channels = shownOnHome }
     // An app OK was held on, on Home or Apps, and the one being moved along the row.
     var appOptions by remember { mutableStateOf<InstalledTvApp?>(null) }
     var movingApp by remember { mutableStateOf<String?>(null) }
@@ -309,6 +318,7 @@ fun UnifiedGuideApp(
                     (target.provider.id in usedProviderApps || target.provider.id !in linkedProviderApps)
 
                 if (prefersRetailBroadcasterApp && programme.contentUri == null) {
+                    OverAppsGuide.opened(channel.id)
                     report(launchProviderTarget(programmeTarget))
                     return
                 }
@@ -326,6 +336,7 @@ fun UnifiedGuideApp(
                     showProblem("Your TV couldn't find ${channel.name}. Retuning it might help.")
                     return
                 }
+                OverAppsGuide.opened(channel.id)
                 report(launchProviderTarget(programmeTarget))
             }
             is PlaybackTarget.PublishedChannel -> report(onLaunchPublishedProgramme(target.programme))
@@ -343,6 +354,16 @@ fun UnifiedGuideApp(
             nativeGuideChannelId = next.id
             return
         }
+    }
+
+    // A channel picked from the small guide over another app.
+    LaunchedEffect(remoteNavigation) {
+        val channel = channels.firstOrNull { it.id == remoteNavigation?.channelId } ?: return@LaunchedEffect
+        closeEverything()
+        val now = java.time.Instant.now()
+        val programme = channel.programmes.firstOrNull { it.id == remoteNavigation?.programmeId } ?: channel.programmes.firstOrNull { it.isOnAt(now) }
+            ?: io.github.lozza.tellygrid.data.listingsUnavailable(channel.id, channel.providerLabel, now)
+        if (programme.opensDetailsAt(now)) details = channel to programme else launch(channel, programme)
     }
 
     val tunerChannels = remember(channels, tunedNumbers, guideSettings.hiddenChannelIds) {

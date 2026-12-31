@@ -67,6 +67,8 @@ internal fun LiveGuide(
     /** False while the options are up, when the highlight is over there. */
     active: Boolean,
     modifier: Modifier,
+    /** What OK does on something that hasn't started, if it isn't setting a reminder. */
+    laterHint: String? = null,
 ) {
     val selectedIndex = channels.indexOfFirst { it.id == cursor.channelId }.coerceAtLeast(0)
     val channel = channels.getOrNull(selectedIndex)
@@ -120,7 +122,7 @@ internal fun LiveGuide(
         val ok = when {
             channel == null -> null
             programme != null && programme.hasTimes && programme.startsAt.isAfter(now) ->
-                if (hasReminder(channel, programme)) "OK to cancel the reminder" else "OK to be reminded"
+                laterHint ?: if (hasReminder(channel, programme)) "OK to cancel the reminder" else "OK to be reminded"
             channel.id == playingId -> "You're watching this"
             else -> "OK to watch"
         }

@@ -412,6 +412,12 @@ class MainActivity : ComponentActivity() {
 
     /** A remote button mapped in Settings sends TellyGrid straight to a page. */
     private fun handleRemoteButton(intent: Intent?) {
+        intent?.getStringExtra(EXTRA_CHANNEL)?.let { channel ->
+            val programme = intent.getStringExtra(EXTRA_PROGRAMME)
+            intent.removeExtra(EXTRA_CHANNEL)
+            remoteNavigation.value = RemoteNavigation((remoteNavigation.value?.sequence ?: 0) + 1, null, channel, programme)
+            return
+        }
         val name = intent?.getStringExtra(EXTRA_DESTINATION) ?: return
         val destination = ButtonDestination.entries.firstOrNull { it.name == name } ?: return
         intent.removeExtra(EXTRA_DESTINATION)
@@ -550,6 +556,10 @@ class MainActivity : ComponentActivity() {
 
         /** Name of the [ButtonDestination] a mapped remote button should open. */
         const val EXTRA_DESTINATION = "io.github.lozza.tellygrid.extra.DESTINATION"
+
+        /** A channel, and what's on it, picked from the small guide over another app. */
+        const val EXTRA_CHANNEL = "io.github.lozza.tellygrid.extra.CHANNEL"
+        const val EXTRA_PROGRAMME = "io.github.lozza.tellygrid.extra.PROGRAMME"
 
         private const val SETUP_PREFS = "home_override_setup"
         private const val KEY_SETUP_SKIPPED = "skipped"

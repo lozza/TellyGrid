@@ -54,7 +54,7 @@ import kotlinx.coroutines.delay
 
 private const val BANNER_MILLIS = 6_000L
 /** Long enough to read about a few programmes, but it does go away if it is left up. */
-private const val GUIDE_MILLIS = 45_000L
+internal const val GUIDE_MILLIS = 45_000L
 
 /**
  * Full-screen live TV from the set's own tuner. Up and Down (or channel up and down) change

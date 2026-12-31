@@ -11,6 +11,8 @@ enum class ButtonDestination(val label: String) {
     APPS("Apps"),
     SEARCH("Search"),
     SETTINGS("Settings"),
+    /** Drawn over the app that's playing, instead of leaving it. */
+    SMALL_GUIDE("Small guide over apps"),
 }
 
 /**

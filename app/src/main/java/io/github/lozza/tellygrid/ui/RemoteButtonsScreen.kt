@@ -93,7 +93,7 @@ fun RemoteButtonsScreen(remoteAllowed: Boolean, onAllowRemote: () -> Unit, onOpe
                 if (mappings.isNotEmpty()) SettingsSection("Your buttons")
                 mappings.entries.sortedBy { RemoteButtons.label(it.key) }.forEach { (keyCode, destination) ->
                     key(keyCode) {
-                        SettingsRow("${RemoteButtons.label(keyCode)} button", "Opens ${if (destination == ButtonDestination.GUIDE) "the TV guide" else destination.label}", "Change", { step = RemoteButtonsStep.Choosing(keyCode) })
+                        SettingsRow("${RemoteButtons.label(keyCode)} button", "Opens ${when (destination) { ButtonDestination.GUIDE -> "the TV guide"; ButtonDestination.SMALL_GUIDE -> "the small guide over apps"; else -> destination.label }}", "Change", { step = RemoteButtonsStep.Choosing(keyCode) })
                     }
                 }
             },
