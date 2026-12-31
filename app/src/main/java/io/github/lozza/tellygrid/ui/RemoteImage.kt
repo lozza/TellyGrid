@@ -2,6 +2,16 @@ package io.github.lozza.tellygrid.ui
 
 import android.content.Context
 import android.graphics.Bitmap
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.graphics.asAndroidBitmap
+import android.graphics.Shader
+import android.graphics.Rect
+import android.graphics.PorterDuffXfermode
+import android.graphics.PorterDuff
+import android.graphics.Paint
+import android.graphics.LinearGradient
+import android.graphics.Canvas
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.SystemClock
@@ -185,7 +195,15 @@ private object ImageDiskCache {
     }
 }
 
+/** Pluto TV lists a square poster with the title written on it. It also has a clean, wide picture. */
+private val PLUTO_POSTER = Regex("^(https://images\\.pluto\\.tv/series/[0-9a-f]+)/tile[^/]*$")
+
+/** The wide version of a programme's picture, no bigger than a card needs. */
+internal fun cardArtworkUri(uri: String?): String? = uri?.replace(PLUTO_POSTER, "$1/featuredImage.jpg?fm=jpg&w=480&q=75")
+
 private val LARGER_ARTWORK = listOf(
+    PLUTO_POSTER to "$1/featuredImage.jpg?fm=jpg&w=1600&q=75",
+    Regex("^(https://images\\.metadata\\.sky\\.com/pd-image/[^/]+/16-9)/\\d+$") to "$1/1920",
     // Stremio: landscape backdrop instead of the small portrait poster.
     Regex("^(https://images\\.metahub\\.space)/poster/(small|medium)/") to "$1/background/large/",
     Regex("^(https://m\\.media-amazon\\.com/images/.+\\._V1_)[^/]*?(\\.jpg)$") to "$1SX1920$2",
@@ -205,4 +223,43 @@ private val LARGER_ARTWORK = listOf(
 internal fun largerArtworkUri(uri: String?): String? {
     if (uri == null) return null
     return LARGER_ARTWORK.fold(uri) { url, (small, large) -> small.replace(url, large) }.takeIf { it != uri }
+}
+
+/** The big pictures, already faded, for the last few looked at. */
+private val fadedPictures = object : LruCache<String, ImageBitmap>(16 * 1024 * 1024) {
+    override fun sizeOf(key: String, value: ImageBitmap): Int = value.width * value.height * 4
+}
+
+/**
+ * A picture cropped to [aspect] and faded out to the left and along the bottom. Done once, away from
+ * the screen, so that showing it costs a TV no more than any other picture.
+ */
+@Composable
+internal fun rememberFadedImage(uri: String?, aspect: Float, settleMillis: Long): State<ImageBitmap?> {
+    val source by rememberRemoteImage(largerArtworkUri(uri) ?: uri, maxWidth = 1280, fallback = uri, settleMillis = settleMillis)
+    val picture = source
+    val key = "$aspect|$uri|${picture?.width}"
+    return produceState(if (picture == null) null else fadedPictures.get(key), key) {
+        value = if (picture == null) null else fadedPictures.get(key)
+            ?: withContext(Dispatchers.Default) { runCatching { fade(picture.asAndroidBitmap(), aspect).asImageBitmap() }.getOrNull() }?.also { fadedPictures.put(key, it) }
+    }
+}
+
+private fun fade(source: Bitmap, aspect: Float): Bitmap {
+    // Cropped from the bottom or both sides, as faces are usually near the top.
+    val width = minOf(source.width, (source.height * aspect).toInt()).coerceAtLeast(1)
+    val height = minOf(source.height, (source.width / aspect).toInt()).coerceAtLeast(1)
+    val left = (source.width - width) / 2
+    val made = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(made)
+    canvas.drawBitmap(source, Rect(left, 0, left + width, height), Rect(0, 0, width, height), Paint(Paint.FILTER_BITMAP_FLAG))
+    fun keep(shader: Shader) = canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), Paint().apply {
+        this.shader = shader
+        isDither = true
+        xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN)
+    })
+    keep(LinearGradient(0f, 0f, width.toFloat(), 0f, intArrayOf(0, 0x29000000, 0xE6000000.toInt(), 0xFF000000.toInt()), floatArrayOf(0f, 0.22f, 0.58f, 1f), Shader.TileMode.CLAMP))
+    keep(LinearGradient(0f, 0f, 0f, height.toFloat(), intArrayOf(0xFF000000.toInt(), 0xFF000000.toInt(), 0x4D000000, 0), floatArrayOf(0f, 0.48f, 0.82f, 1f), Shader.TileMode.CLAMP))
+    made.prepareToDraw()
+    return made
 }

@@ -16,7 +16,7 @@ import androidx.compose.ui.focus.onFocusChanged
  * the way back until another button is pressed.
  */
 class HomeFocus {
-    var key: String = TOP
+    var key: String = FIRST
         private set
 
     /** True from Home appearing until its highlight is back; other focus changes are ignored. */
@@ -33,32 +33,42 @@ class HomeFocus {
         key = itemKey
     }
 
-    /** The remembered item has gone (a finished programme, say): settle for the menu. */
-    fun giveUp() {
-        key = TOP
+    /** A button was pressed before the old spot turned up, so leave the highlight to the viewer. */
+    fun stopRestoring() {
+        restoring = false
     }
 
+    fun wants(itemKey: String, first: Boolean): Boolean = restoring && (key == itemKey || first && key == FIRST)
+
+    /** Whatever is first on the page will do: nothing was remembered, or it has gone. */
     fun reset() {
-        key = TOP
+        key = FIRST
     }
 
     companion object {
-        const val TOP = "menu:HOME"
+        const val FIRST = "first"
     }
 }
 
 val LocalHomeFocus = staticCompositionLocalOf<HomeFocus?> { null }
 
-/** Marks something on Home that can be highlighted. [key] must be unique on the page. */
+/**
+ * Marks something on Home that can be highlighted. [key] must be unique on the page, and [first] is
+ * for the one that is highlighted when Home opens.
+ */
 @Composable
-fun Modifier.homeFocusKey(key: String?): Modifier {
+fun Modifier.homeFocusKey(key: String?, first: Boolean = false): Modifier {
     val focus = LocalHomeFocus.current
     if (focus == null || key == null) return this
     val requester = remember { FocusRequester() }
-    LaunchedEffect(focus, key) {
-        if (focus.restoring && focus.key == key) {
+    LaunchedEffect(focus, key, first) {
+        if (focus.wants(key, first)) {
             withFrameNanos { }
-            runCatching { requester.requestFocus() }
+            // Not if the highlight was moved in the meantime.
+            if (focus.wants(key, first)) {
+                focus.stopRestoring()
+                runCatching { requester.requestFocus() }
+            }
         }
     }
     return focusRequester(requester).onFocusChanged { if (it.isFocused) focus.focused(key) }

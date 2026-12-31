@@ -2,42 +2,30 @@ package io.github.lozza.tellygrid.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.focusable
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.lozza.tellygrid.data.GuideChannel
 import io.github.lozza.tellygrid.data.PlaybackTarget
 import io.github.lozza.tellygrid.data.Programme
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
+import io.github.lozza.tellygrid.data.ProviderId
+import io.github.lozza.tellygrid.data.isOnAt
+import java.time.Duration
+import java.time.Instant
 
 @Composable
 fun ProgrammeDetailsScreen(
@@ -47,6 +35,7 @@ fun ProgrammeDetailsScreen(
     isFavouriteShow: Boolean,
     onToggleFavouriteShow: () -> Unit,
     hasReminder: Boolean,
+    now: Instant,
     canRemind: Boolean,
     notificationsAllowed: Boolean,
     onWatch: () -> Unit,
@@ -57,95 +46,78 @@ fun ProgrammeDetailsScreen(
     onBack: () -> Unit,
 ) {
     BackHandler(onBack = onBack)
-    val formatter = remember { DateTimeFormatter.ofPattern("EEE d MMM · HH:mm").withZone(ZoneId.systemDefault()) }
-    Column(
-        modifier = Modifier.fillMaxSize().background(ScreenBackground).padding(horizontal = 50.dp, vertical = 42.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        Text("PROGRAMME", color = Color(0xFFE0B5FF), fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-        Text(programme.title, color = Color(0xFFF3F6F8), fontSize = 38.sp, lineHeight = 42.sp, fontWeight = FontWeight.Black, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        Text(
-            "${channel.name.uppercase()}  ·  ${formatter.format(programme.startsAt)}–${DateTimeFormatter.ofPattern("HH:mm").withZone(ZoneId.systemDefault()).format(programme.endsAt)}",
-            color = Color(0xFFE0B5FF), fontSize = 15.sp, fontWeight = FontWeight.Bold,
-        )
-        programme.episodeLabel?.takeIf(String::isNotBlank)?.let {
-            Text(it, color = Color(0xFFCDBFDB), fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+    Box(Modifier.fillMaxSize().background(ProgrammeBackground)) {
+        FadedPicture(programme.imageUri, 850.dp, 478.dp, Modifier.align(Alignment.TopEnd))
+        MenuShade()
+        Row(Modifier.fillMaxWidth().padding(start = Edge, end = Edge, top = 24.dp)) {
+            Brand()
+            Spacer(Modifier.weight(1f))
+            PageClock()
         }
-        Text(
-            programme.synopsis.ifBlank { "There's no description for this one." },
-            color = Color(0xFFD3D9DF), fontSize = 20.sp, lineHeight = 28.sp,
-            modifier = Modifier.fillMaxWidth(0.76f),
-        )
-        Spacer(Modifier.height(12.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
+        Column(Modifier.padding(start = Edge, top = 113.dp).width(430.dp)) {
+            ProgrammeLine(
+                channel,
+                listOfNotNull(
+                    if (!programme.hasTimes) null
+                    else if (canRemind) "${dayAndTime(programme.startsAt, now)} to ${timeOfDay(programme.endsAt)}"
+                    else "${timeOfDay(programme.startsAt)} to ${timeOfDay(programme.endsAt)}",
+                    programme.episodeLabel?.takeIf(String::isNotBlank),
+                ),
+            )
+            BigTitle(programme.title, 62f, Modifier.padding(top = 10.dp, bottom = 11.dp))
+            Text(
+                programme.synopsis.ifBlank { "There's no description for this one." },
+                color = PaperSoft, fontSize = 14.sp, lineHeight = 21.sp, maxLines = if (programme.title.length > 13) 4 else 5, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.width(380.dp),
+            )
+            if (programme.hasTimes && programme.isOnAt(now)) Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                val length = Duration.between(programme.startsAt, programme.endsAt).toMillis().coerceAtLeast(1)
+                ProgressLine(Duration.between(programme.startsAt, now).toMillis() / length.toFloat(), Modifier.size(170.dp, 3.dp))
+                Text(timeLeft(programme, now), color = PaperSoft, fontSize = 12.sp, modifier = Modifier.padding(start = 11.dp))
+            }
+        }
+        Row(
+            Modifier.padding(start = Edge, end = Edge, top = 398.dp).fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
             // Not on yet: the reminder is the useful button, and watching means the channel as it is now.
             if (canRemind) {
-                DetailAction(label = if (hasReminder) "CANCEL REMINDER" else "SET REMINDER", primary = true, initialFocus = true, onClick = onToggleReminder)
-                if (!notificationsAllowed) {
-                    DetailAction(label = "TURN ON TV ALERTS", onClick = onRequestNotificationPermission)
-                }
+                LookButton(if (hasReminder) "Cancel reminder" else "Remind me", onToggleReminder, initialFocus = true, mark = ButtonGreen)
+                if (!notificationsAllowed) LookButton("Turn on alerts", onRequestNotificationPermission)
             }
-            DetailAction(label = detailWatchLabel(channel, programme, later = canRemind), primary = !canRemind, initialFocus = !canRemind, onClick = onWatch)
+            if (channel.playback !is PlaybackTarget.Unavailable) LookButton(detailWatchLabel(channel, programme, later = canRemind), onWatch, initialFocus = !canRemind)
             // Saves this show (any airing of it) to the Watchlist.
-            DetailAction(label = if (isFavouriteShow) "REMOVE FROM WATCHLIST" else "● ADD TO WATCHLIST", onClick = onToggleFavouriteShow)
-            DetailAction(label = if (isFavourite) "UNFAVOURITE CHANNEL" else "FAVOURITE CHANNEL", onClick = onToggleFavourite)
-            DetailAction(label = "HIDE CHANNEL", onClick = onHideChannel)
+            LookButton(if (isFavouriteShow) "Remove from Watchlist" else "Add to Watchlist", onToggleFavouriteShow, mark = ButtonRed, initialFocus = !canRemind && channel.playback is PlaybackTarget.Unavailable)
+            LookButton(if (isFavourite) "Unfavourite channel" else "Favourite channel", onToggleFavourite)
+            LookButton("Hide channel", onHideChannel)
         }
-        Spacer(Modifier.weight(1f))
         Text(
-            detailAvailability(channel, programme), color = Color(0xFFCDBFDB), fontSize = 13.sp,
-            modifier = Modifier.fillMaxWidth(0.76f),
+            when {
+                canRemind && hasReminder && notificationsAllowed -> "Reminder set. You'll get a message on screen just before it starts."
+                canRemind && hasReminder -> "Reminder set. Turn on alerts to be told when you're in another app too."
+                canRemind -> "Set a reminder and you'll get a message on screen just before it starts."
+                else -> detailAvailability(channel, programme)
+            },
+            color = PaperSoft, fontSize = 12.sp, modifier = Modifier.padding(start = Edge, top = 472.dp),
         )
-        if (canRemind) {
-            Text(
-                when {
-                    hasReminder && notificationsAllowed -> "Reminder set. You'll get a message on screen just before it starts."
-                    hasReminder -> "Reminder set. Turn on TV alerts to get a notification as well."
-                    notificationsAllowed -> "Set a reminder and you'll get a message on screen just before it starts."
-                    else -> "Set a reminder, then turn on TV alerts if you'd like a notification as well."
-                },
-                color = Color(0xFFCDBFDB), fontSize = 12.sp,
-            )
-        }
     }
-}
-
-@Composable
-private fun DetailAction(label: String, primary: Boolean = false, initialFocus: Boolean = false, onClick: () -> Unit) {
-    var focused by remember { mutableStateOf(false) }
-    val requester = remember { FocusRequester() }
-    if (initialFocus) LaunchedEffect(Unit) { requester.requestFocus() }
-    Text(
-        text = label,
-        color = Color(0xFFF3F6F8),
-        fontSize = 12.sp,
-        fontWeight = FontWeight.Black,
-        modifier = Modifier
-            .background(if (focused) Color(0xFFFF365B) else if (primary) Color(0xFF6E477C) else Color(0xFF35263F), RoundedCornerShape(4.dp))
-            .focusRequester(requester)
-            .onFocusChanged { focused = it.isFocused }
-            // Opened by holding OK in the guide: ignore that held press, only a fresh one clicks.
-            .dpadOkPress(onClick, onLongClick = {})
-            .clickable(onClick = onClick)
-            .focusable()
-            .padding(horizontal = 15.dp, vertical = 13.dp),
-    )
 }
 
 private fun detailWatchLabel(channel: GuideChannel, programme: Programme, later: Boolean): String = when (val target = channel.playback) {
     is PlaybackTarget.ProviderHandoff -> when {
-        programme.contentUri != null -> "OPEN EPISODE"
-        target.terrestrialLcn != null -> if (later) "WATCH CHANNEL NOW" else "WATCH LIVE"
-        else -> "OPEN ${target.provider.displayName.uppercase()}"
+        programme.contentUri != null -> "Watch in ${target.provider.displayName}"
+        target.terrestrialLcn != null -> if (later) "Watch the channel" else "Watch"
+        else -> "Open ${target.provider.displayName}"
     }
-    is PlaybackTarget.PublishedChannel -> "WATCH IN ${target.appLabel.uppercase()}"
-    is PlaybackTarget.Unavailable -> "UNAVAILABLE"
+    is PlaybackTarget.PublishedChannel -> "Watch in ${target.appLabel}"
+    is PlaybackTarget.Unavailable -> ""
 }
 
 private fun detailAvailability(channel: GuideChannel, programme: Programme): String = when (val target = channel.playback) {
     is PlaybackTarget.ProviderHandoff -> when {
         programme.contentUri != null -> "Opens in ${target.provider.displayName}. You may need to sign in there."
-        target.terrestrialLcn != null -> "Plays through your aerial if your TV can do it, or in ${target.provider.displayName} if not."
+        target.terrestrialLcn != null -> if (target.provider.id == ProviderId.FREEVIEW) "Plays through your aerial."
+        else "Plays through your aerial, or in the ${target.provider.displayName} app if it can't."
         else -> "Opens ${target.provider.displayName}. You might have to find the channel once you're there."
     }
     is PlaybackTarget.PublishedChannel -> "Opens this channel in ${target.appLabel}."

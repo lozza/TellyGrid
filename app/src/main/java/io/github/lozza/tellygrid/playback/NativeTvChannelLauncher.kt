@@ -54,15 +54,20 @@ class NativeTvChannelLauncher(private val context: Context) {
     }
 
     private fun philipsNumbers(): Set<Int> = runCatching {
+        // The same list holds satellite and app channels, whose numbers mean something else.
+        val aerial = mutableSetOf<Int>()
+        val all = mutableSetOf<Int>()
         context.contentResolver.query(
-            PHILIPS_CHANNEL_INDEX, arrayOf("presetnumber", "sid"), "browsable = 1", null, null,
+            PHILIPS_CHANNEL_INDEX, arrayOf("presetnumber", "sid", "onid"), "browsable = 1", null, null,
         )?.use { rows ->
-            buildSet {
-                while (rows.moveToNext()) {
-                    if ((rows.intOrNull("sid") ?: 0) > 0) rows.intOrNull("presetnumber")?.let { add(it / PHILIPS_LCN_SCALE) }
-                }
+            while (rows.moveToNext()) {
+                if ((rows.intOrNull("sid") ?: 0) <= 0) continue
+                val number = (rows.intOrNull("presetnumber") ?: continue) / PHILIPS_LCN_SCALE
+                all += number
+                if (rows.intOrNull("onid") == UK_DTT_ORIGINAL_NETWORK_ID) aerial += number
             }
         }
+        aerial.ifEmpty { all }
     }.getOrNull().orEmpty()
 
     /**

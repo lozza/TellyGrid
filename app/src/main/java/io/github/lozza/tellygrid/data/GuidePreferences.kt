@@ -25,19 +25,19 @@ import java.io.IOException
 private val Context.guideDataStore by preferencesDataStore(name = "tellygrid_guide")
 
 enum class GuideFilter(val label: String) {
-    ALL("ALL CHANNELS"),
-    FAVOURITES("FAVOURITES"),
-    FREEVIEW("FREEVIEW"),
+    ALL("All channels"),
+    FAVOURITES("Favourite channels"),
+    FREEVIEW("Freeview"),
     // Persist the stable FAST enum name, but describe the currently curated
     // provider instead of exposing opaque implementation jargon.
-    FAST("PLUTO TV"),
-    TIVIMATE("TIVIMATE"),
-    ENTERTAINMENT("ENTERTAINMENT"),
-    MOVIES("MOVIES"),
-    SPORT("SPORT"),
-    KIDS("KIDS"),
-    NEWS("NEWS"),
-    DOCUMENTARY("DOCUMENTARY"),
+    FAST("Pluto TV"),
+    TIVIMATE("TiviMate"),
+    ENTERTAINMENT("Entertainment"),
+    MOVIES("Films"),
+    SPORT("Sport"),
+    KIDS("Kids"),
+    NEWS("News"),
+    DOCUMENTARY("Documentaries"),
 }
 
 enum class GuideDensity { COMFORTABLE, COMPACT }
@@ -87,6 +87,7 @@ data class GuideSettings(
     val usesAerial: Boolean = true,
     /** Newest first. */
     val recentSearches: List<String> = emptyList(),
+    val homeStyle: HomeStyle = HomeStyle.CHANNELS_SIDE_MENU,
 )
 
 /**
@@ -126,6 +127,7 @@ class GuidePreferences(private val context: Context) {
         val recentSearches = stringPreferencesKey("recent_searches")
         val unusedPackages = stringSetPreferencesKey("unused_packages")
         val usesAerial = booleanPreferencesKey("uses_aerial")
+        val homeStyle = stringPreferencesKey("home_style")
 
         fun providerSelection(providerId: ProviderId) =
             stringPreferencesKey("provider_selection_${providerId.name.lowercase()}")
@@ -163,6 +165,7 @@ class GuidePreferences(private val context: Context) {
                 unusedPackages = values[Keys.unusedPackages].orEmpty(),
                 usesAerial = values[Keys.usesAerial] ?: true,
                 recentSearches = values[Keys.recentSearches]?.lines()?.filter(String::isNotBlank).orEmpty(),
+                homeStyle = values[Keys.homeStyle].enumOrDefault(HomeStyle.CHANNELS_SIDE_MENU),
             )
         }
         // Saving the place in the Guide changes nothing here, so it shouldn't redraw anything.
@@ -246,6 +249,8 @@ class GuidePreferences(private val context: Context) {
         val unused = values[Keys.unusedPackages].orEmpty()
         values[Keys.unusedPackages] = if (used) unused - packageName else unused + packageName
     }
+
+    suspend fun setHomeStyle(style: HomeStyle) = context.guideDataStore.edit { it[Keys.homeStyle] = style.name }
 
     suspend fun setUsesAerial(uses: Boolean) = context.guideDataStore.edit { it[Keys.usesAerial] = uses }
 
@@ -356,6 +361,7 @@ class GuideViewModel(application: Application) : AndroidViewModel(application) {
     }
     fun setShowAllChannels(show: Boolean) = viewModelScope.launch { preferences.setShowAllChannels(show) }
     fun setAppUsed(packageName: String, used: Boolean) = viewModelScope.launch { preferences.setAppUsed(packageName, used) }
+    fun setHomeStyle(style: HomeStyle) = viewModelScope.launch { preferences.setHomeStyle(style) }
     fun setUsesAerial(uses: Boolean) = viewModelScope.launch { preferences.setUsesAerial(uses) }
     fun addRecentSearch(query: String) = viewModelScope.launch { preferences.addRecentSearch(query) }
     fun clearRecentSearches() = viewModelScope.launch { preferences.clearRecentSearches() }
@@ -462,7 +468,9 @@ fun List<GuideChannel>.forGuideSettings(settings: GuideSettings): List<GuideChan
     }
     val filtered = settings.providerFilter?.let { selectedProvider ->
         categoryFiltered.filter {
-            (it.playback as? PlaybackTarget.ProviderHandoff)?.provider?.id == selectedProvider
+            val playback = it.playback as? PlaybackTarget.ProviderHandoff
+            // Freeview is everything the aerial gets, whoever else shows it.
+            if (selectedProvider == ProviderId.FREEVIEW) playback?.terrestrialLcn != null else playback?.provider?.id == selectedProvider
         }
     } ?: categoryFiltered
     if (settings.channelOrder.isEmpty()) return filtered

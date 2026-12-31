@@ -167,8 +167,13 @@ internal fun withoutBroadcastTags(text: String): String {
         end = open
         while (end > 0 && text[end - 1].isWhitespace()) end--
     }
-    return text.substring(0, end)
+    // Pluto TV's way of saying nothing.
+    return text.substring(0, end).takeUnless { it.equals("no info available", ignoreCase = true) }.orEmpty()
+        .let { if (" '" in it) it.replace(STRAY_SPACE, "'$1") else it }
 }
+
+/** "they 're", as some listings have it. */
+private val STRAY_SPACE = Regex(" '(re|ve|ll|s|d|t)\\b")
 
 /** "..programmes start at 7.00pm" is how some channels fill a gap. */
 internal fun tidyTitle(text: String): String =

@@ -15,7 +15,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Size
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -43,9 +46,10 @@ import java.time.ZoneId
 
 internal const val LIVE_GUIDE_ROWS = 4
 
-private val Purple = Color(0xFFA88CFF)
-private val Amber = Color(0xFFFFB52E)
-private val OverPicture = Brush.verticalGradient(0f to Color.Transparent, 0.16f to Color(0xD921162E), 0.4f to Color(0xF221162E), 1f to Color(0xFA21162E))
+private val OverPicture = Brush.verticalGradient(
+    0f to Color(0x0021162E), 0.3f to Color(0xCC21162E), 0.54f to Color(0xF730203C), 1f to Color(0xFF35233F),
+)
+private val BehindBanner = Brush.verticalGradient(0f to Color(0x0021162E), 0.42f to Color(0xC721162E), 0.66f to Color(0xF5261933), 1f to Color(0xFF2C1D3A))
 
 /**
  * The guide over live TV: a few channels at the bottom, with the picture still showing above.
@@ -60,6 +64,8 @@ internal fun LiveGuide(
     hasReminder: (GuideChannel, Programme) -> Boolean,
     favouriteShowKeys: Set<String>,
     actions: List<ProgrammeAction>,
+    /** False while the options are up, when the highlight is over there. */
+    active: Boolean,
     modifier: Modifier,
 ) {
     val selectedIndex = channels.indexOfFirst { it.id == cursor.channelId }.coerceAtLeast(0)
@@ -68,54 +74,33 @@ internal fun LiveGuide(
     var firstRow by remember { mutableIntStateOf((selectedIndex - 1).coerceAtLeast(0)) }
     val topRow = topRowFor(selectedIndex, firstRow, LIVE_GUIDE_ROWS, channels.size)
     SideEffect { firstRow = topRow }
-    val rowHeight = 44.dp
-
-    Column(modifier.fillMaxWidth().background(OverPicture).padding(start = 28.dp, end = 28.dp, top = 44.dp, bottom = 14.dp)) {
-        Row(Modifier.height(86.dp)) {
-            Column(Modifier.weight(1f).padding(end = 24.dp)) {
-                Text(
-                    programme?.title ?: channel?.name.orEmpty(), color = ScreenPaper, fontSize = 22.sp, lineHeight = 25.sp,
-                    fontWeight = FontWeight.Black, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                )
-                Text(
+    val rowHeight = 35.dp
+    Column(modifier.fillMaxWidth().background(OverPicture).padding(start = Edge, end = Edge, top = 105.dp, bottom = 19.dp)) {
+        Row(Modifier.height(98.dp), verticalAlignment = Alignment.Bottom) {
+            Column(Modifier.weight(1f).padding(end = 24.dp).fillMaxHeight()) {
+                if (channel != null) ProgrammeLine(
+                    channel,
                     listOfNotNull(
-                        channel?.name,
-                        programme?.takeIf { it.hasTimes }?.let { "${dayBefore(it.startsAt, now)}${guideTimeFormat.format(it.startsAt)} to ${guideTimeFormat.format(it.endsAt)}" },
-                        programme?.takeIf { it.hasTimes && it.isOnAt(now) }?.let { minutesLeft(it, now) },
+                        programme?.takeIf { it.hasTimes }?.let { "${dayBefore(it.startsAt, now)}${timeOfDay(it.startsAt)} to ${timeOfDay(it.endsAt)}" },
+                        programme?.takeIf { it.hasTimes && it.isOnAt(now) }?.let { timeLeft(it, now) },
                         programme?.episodeLabel?.takeIf(String::isNotBlank),
-                    ).joinToString("  ·  "),
-                    color = Purple, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = 1.dp, bottom = 3.dp),
+                    ),
                 )
+                GuideTitle(programme?.takeIf { it.isListed }?.title ?: channel?.name.orEmpty(), Modifier.padding(top = 2.dp))
                 Text(
-                    programme?.synopsis?.takeIf(String::isNotBlank) ?: if (programme == null) "Nothing listed for this time" else "",
-                    color = ScreenMuted, fontSize = 12.sp, lineHeight = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    if (programme == null || !programme.isListed) "Nothing listed for this time" else programme.synopsis,
+                    color = PaperSoft, fontSize = 12.sp, lineHeight = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
             }
-            Column(horizontalAlignment = Alignment.End) {
-                Text(guideTimeFormat.format(now), color = ScreenPaper, fontSize = 20.sp)
-                Spacer(Modifier.weight(1f))
-                Text(
-                    when {
-                        channel == null -> ""
-                        programme != null && programme.hasTimes && programme.startsAt.isAfter(now) ->
-                            if (hasReminder(channel, programme)) "CANCEL REMINDER" else "SET REMINDER"
-                        channel.id == playingId -> "YOU'RE WATCHING THIS"
-                        else -> "WATCH  ›"
-                    },
-                    color = Color(0xFF21162E), fontSize = 10.sp, fontWeight = FontWeight.Black, letterSpacing = 0.5.sp, maxLines = 1,
-                    modifier = Modifier.padding(bottom = 6.dp).clip(RowShape).background(Purple).padding(horizontal = 11.dp, vertical = 5.dp),
-                )
-            }
+            Text(timeOfDay(now), color = Paper, fontSize = 19.sp, lineHeight = 24.sp, fontWeight = FontWeight.Light, modifier = Modifier.padding(bottom = 22.dp))
         }
-        Row(Modifier.fillMaxWidth().height(24.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.padding(top = 5.dp).fillMaxWidth().height(27.dp)) {
             Text(
-                dayBefore(cursor.windowStart, now).trim().ifEmpty { "Today" }.uppercase(),
-                color = ScreenMuted, fontSize = 10.sp, fontWeight = FontWeight.Black, modifier = Modifier.width(stationWidth).padding(start = 8.dp),
+                dayBefore(cursor.windowStart, now).trim().ifEmpty { "Today" },
+                color = Color(0xFFD5CDE1), fontSize = 11.5.sp, lineHeight = 15.sp, modifier = Modifier.padding(top = 3.dp).width(stationWidth),
             )
             TimeLabels(cursor.windowStart, now)
         }
-        Spacer(Modifier.height(3.dp))
         BoxWithConstraints(Modifier.fillMaxWidth().height(rowHeight * LIVE_GUIDE_ROWS + rowGap * (LIVE_GUIDE_ROWS - 1))) {
             ChannelGrid(
                 channels = channels,
@@ -126,70 +111,70 @@ internal fun LiveGuide(
                 now = now,
                 rowHeight = rowHeight,
                 gridWidth = maxWidth - stationWidth,
-                active = true,
+                active = active,
                 favouriteShowKeys = favouriteShowKeys,
                 onPicked = { _, _ -> },
                 playingId = playingId,
             )
         }
-        ButtonBar(actions, Modifier.height(28.dp).padding(start = 8.dp, top = 8.dp))
+        val ok = when {
+            channel == null -> null
+            programme != null && programme.hasTimes && programme.startsAt.isAfter(now) ->
+                if (hasReminder(channel, programme)) "OK to cancel the reminder" else "OK to be reminded"
+            channel.id == playingId -> "You're watching this"
+            else -> "OK to watch"
+        }
+        ButtonBar(actions, ok, Modifier.padding(top = 13.dp).height(14.dp))
     }
 }
 
 /** What's on now and next, along the bottom for a few seconds after changing channel. */
 @Composable
-internal fun ChannelBanner(number: Int, channel: GuideChannel?, now: Instant, actions: List<ProgrammeAction>, modifier: Modifier) {
+internal fun ChannelBanner(number: Int, channel: GuideChannel?, now: Instant, modifier: Modifier) {
     val listed = channel?.programmes.orEmpty().filter { it.isListed && it.hasTimes }
     val programme = listed.firstOrNull { it.isOnAt(now) }
-    val next = listed.filter { it.startsAt.isAfter(now) }.take(2)
-    val logo by rememberRemoteImage(channel?.logoUri, maxWidth = 160)
-    Column(modifier.fillMaxWidth().background(OverPicture).padding(start = 50.dp, end = 50.dp, top = 60.dp, bottom = 26.dp)) {
-    Row(Modifier.height(104.dp)) {
-        Column(Modifier.width(150.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("$number", color = Purple, fontSize = 30.sp, lineHeight = 34.sp, fontWeight = FontWeight.Black, maxLines = 1)
-                logo?.let { Image(it, null, Modifier.padding(start = 14.dp).size(64.dp, 34.dp), contentScale = ContentScale.Fit) }
-            }
-            Text(
-                channel?.name ?: "Freeview", color = ScreenPaper, fontSize = 15.sp, fontWeight = FontWeight.Bold,
-                maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp, end = 10.dp),
-            )
+    val next = listed.firstOrNull { it.startsAt.isAfter(now) }
+    val logo by rememberRemoteImage(channel?.logoUri, maxWidth = 200)
+    Row(
+        modifier.fillMaxWidth().height(310.dp).background(BehindBanner).padding(start = Edge, end = Edge, bottom = 38.dp),
+        verticalAlignment = Alignment.Bottom,
+    ) {
+        Column(Modifier.width(100.dp)) {
+            Text("$number", color = Paper, fontSize = if (number > 99) 40.sp else 52.sp, lineHeight = 50.sp, letterSpacing = (-2).sp, fontWeight = FontWeight.ExtraLight, maxLines = 1)
+            val picture = logo
+            if (picture != null) Image(picture, channel?.name, Modifier.padding(top = 7.dp).size(66.dp, 33.dp), alignment = Alignment.CenterStart, contentScale = ContentScale.Fit)
+            else Text(channel?.name ?: "Freeview", color = PaperSoft, fontSize = 13.sp, lineHeight = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 7.dp))
         }
-        Column(Modifier.weight(1f).padding(end = 30.dp)) {
-            Text(
-                programme?.title ?: "Nothing listed for this time", color = ScreenPaper, fontSize = 22.sp, lineHeight = 26.sp,
-                fontWeight = FontWeight.Black, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            )
+        Column(Modifier.weight(1f).padding(start = 36.dp, end = 36.dp)) {
+            GuideTitle(programme?.title ?: "Nothing listed for this time")
             if (programme != null) {
-                Row(Modifier.padding(top = 4.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(guideTimeFormat.format(programme.startsAt), color = ScreenMuted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                    Box(Modifier.padding(horizontal = 10.dp).width(180.dp).height(4.dp).clip(RoundedCornerShape(2.dp)).background(Color(0x40FFFFFF))) {
-                        val length = Duration.between(programme.startsAt, programme.endsAt).toMillis().coerceAtLeast(1)
-                        val gone = Duration.between(programme.startsAt, now).toMillis() / length.toFloat()
-                        Box(Modifier.fillMaxWidth(gone.coerceIn(0f, 1f)).fillMaxHeight().background(Amber))
-                    }
-                    Text(guideTimeFormat.format(programme.endsAt), color = ScreenMuted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                    Text(minutesLeft(programme, now), color = Amber, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 14.dp))
+                if (programme.synopsis.isNotBlank()) Text(
+                    programme.synopsis, color = Color(0xFFE3DCEE), fontSize = 12.5.sp, lineHeight = 18.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 5.dp),
+                )
+                Row(Modifier.padding(top = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+                    val length = Duration.between(programme.startsAt, programme.endsAt).toMillis().coerceAtLeast(1)
+                    Text(timeOfDay(programme.startsAt), color = Color(0xFFE3DCEE), fontSize = 11.5.sp)
+                    ProgressLine(Duration.between(programme.startsAt, now).toMillis() / length.toFloat(), Modifier.padding(horizontal = 10.dp).weight(1f).height(3.dp))
+                    Text(timeOfDay(programme.endsAt), color = Color(0xFFE3DCEE), fontSize = 11.5.sp)
                 }
-                Text(programme.synopsis, color = ScreenMuted, fontSize = 13.sp, lineHeight = 17.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
             }
         }
-        Column(Modifier.width(220.dp)) {
-            next.forEachIndexed { index, later ->
-                Text(
-                    "${if (index == 0) "Next" else "Then"}, ${guideTimeFormat.format(later.startsAt)}", color = Purple, fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.Bold,
-                )
-                Text(
-                    later.title, color = ScreenPaper, fontSize = 13.sp, lineHeight = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(bottom = 7.dp),
-                )
-            }
+        Column(
+            Modifier.width(165.dp).drawBehind { drawRect(Color(0x3DFFFFFF), size = Size(0.5.dp.toPx(), size.height)) }.padding(start = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(11.dp),
+        ) {
+            if (next != null) BannerNote("Next, ${timeOfDay(next.startsAt)}", next.title)
+            BannerNote("OK", "See the guide")
         }
     }
-    Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        ButtonBar(actions, Modifier.padding(start = 150.dp).weight(1f))
-        Text("OK for the guide", color = ScreenPaper, fontSize = 11.sp, lineHeight = 13.sp, fontWeight = FontWeight.Bold)
-    }
+}
+
+@Composable
+private fun BannerNote(label: String, text: String) {
+    Column {
+        Text(label, color = VioletSoft, fontSize = 11.sp, lineHeight = 14.sp)
+        Text(text, color = Paper, fontSize = 15.sp, lineHeight = 19.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
     }
 }
 

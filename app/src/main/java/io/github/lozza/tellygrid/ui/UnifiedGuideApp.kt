@@ -24,6 +24,7 @@ import io.github.lozza.tellygrid.data.asFavourite
 import io.github.lozza.tellygrid.data.favouriteKeyForBbc
 import io.github.lozza.tellygrid.data.nextAiring
 import io.github.lozza.tellygrid.data.GuideFilter
+import io.github.lozza.tellygrid.data.HomeStyle
 import io.github.lozza.tellygrid.data.GuideDensity
 import io.github.lozza.tellygrid.data.GuideSettings
 import io.github.lozza.tellygrid.data.GuideReminder
@@ -89,11 +90,15 @@ fun UnifiedGuideApp(
     onLaunchBbcIplayerEpisode: (io.github.lozza.tellygrid.data.BbcIplayerEpisode) -> LaunchResult,
     tvListingsAllowed: Boolean,
     onRequestTvListingsPermission: () -> Unit,
+    onHomeStyleChanged: (HomeStyle) -> Unit,
     onOpenHomeSettings: () -> Unit,
     onOpenAppInfo: (InstalledTvApp) -> Unit,
     onLeave: () -> Unit,
-    homeOverrideEnabled: Boolean,
-    onEnableHomeOverride: () -> Unit,
+    /** Whether TellyGrid is switched on in Android's Accessibility settings, for the remote. */
+    remoteAllowed: Boolean,
+    homeOpensTellyGrid: Boolean,
+    onHomeOpensTellyGrid: (Boolean) -> Unit,
+    onAllowRemote: () -> Unit,
     onOpenAndroidSettings: () -> Boolean,
     launcherAppOrder: List<String>,
     onLauncherAppOrderChanged: (List<String>) -> Unit,
@@ -103,7 +108,7 @@ fun UnifiedGuideApp(
     tuner: Tuner,
     onAppUsed: (packageName: String, used: Boolean) -> Unit,
     /** "What you watch on", opened from Settings. */
-    watchingSetup: @Composable (onBack: () -> Unit) -> Unit,
+    watchingSetup: @Composable (onOpenPage: (TopPage) -> Unit, onBack: () -> Unit) -> Unit,
     onNativeChannelFallback: (NativeTvChannel) -> LaunchResult,
     providers: List<ProviderApp>,
     apps: TvApps,
@@ -138,12 +143,17 @@ fun UnifiedGuideApp(
     val suggestedApps = apps.suggested
     var nativeChannel by remember { mutableStateOf<NativeTvChannel?>(null) }
     var nativeGuideChannelId by remember { mutableStateOf<String?>(null) }
+    val now by rememberCurrentMinute()
+    var answeredReminders by remember { mutableStateOf(emptySet<GuideReminder>()) }
     // From Home's Movies, Sport and Kids tiles. Only lasts for that visit to the guide.
     var browseFilter by remember { mutableStateOf<GuideFilter?>(null) }
     var status by remember { mutableStateOf<String?>(null) }
     var page by rememberSaveable { mutableStateOf(TopPage.HOME) }
     // Search and Settings can be opened from anywhere, and Back returns there.
     var cameFrom by rememberSaveable { mutableStateOf(TopPage.HOME) }
+    // Where a show was looked up from, so Back from the guide returns there.
+    var guideFrom by rememberSaveable { mutableStateOf<TopPage?>(null) }
+    var searchVisit by rememberSaveable { mutableStateOf(0) }
     var showingFilter by remember { mutableStateOf(false) }
     val favouriteKeys = remember(guideSettings.favouriteShows) { guideSettings.favouriteShows.map { it.key }.toSet() }
     var details by remember { mutableStateOf<Pair<GuideChannel, io.github.lozza.tellygrid.data.Programme>?>(null) }
@@ -166,11 +176,16 @@ fun UnifiedGuideApp(
     // The remote's Home button while TellyGrid is already open returns to the Home tab,
     // closing whatever screen is on top, like a normal TV launcher.
     // Bumped to start Settings afresh (its own sub-pages closed) when a remote button opens it.
-    var settingsSession by remember { mutableStateOf(0) }
+    var settingsSession by rememberSaveable { mutableStateOf(0) }
     var startWithWatching by remember { mutableStateOf(false) }
     fun open(next: TopPage) {
         startWithWatching = false
         if (next == TopPage.SETTINGS) settingsSession++
+        guideFrom = null
+        if (next == TopPage.SEARCH) {
+            saveableStateHolder.removeState("search$searchVisit")
+            searchVisit++
+        }
         if (page != TopPage.SEARCH && page != TopPage.SETTINGS) cameFrom = page
         details = null
         showingFilter = false
@@ -230,6 +245,9 @@ fun UnifiedGuideApp(
         if (guideSettings.showAllChannels || !apps.loaded || !tuner.checked) channels
         else channels.filter { it.canWatch(usedProviderApps.keys, tunedNumbers) }
     }
+    val shownOnHome = remember(watchable, guideSettings) {
+        watchable.forGuideSettings(guideSettings.copy(filter = GuideFilter.ALL, providerFilter = null))
+    }
     // TiviMate's published channels join the Guide (not Home's live shelves).
     val guideChannels = remember(channels, publishedRecommendations, installedApps) {
         // Wait for the main channels, or the guide would open on TiviMate and forget its place.
@@ -240,12 +258,16 @@ fun UnifiedGuideApp(
     val watchableGuideChannels = remember(guideChannels, watchable) {
         if (watchable.size == channels.size) guideChannels else watchable + guideChannels.drop(channels.size)
     }
-    val now by rememberCurrentMinute()
-    val featured = remember(watchable, now) {
-        watchable.firstNotNullOfOrNull { channel ->
-            channel.programmes.firstOrNull { it.isListed && it.isOnAt(now) }?.let { channel to it }
-        }
+    // An app OK was held on, on Home or Apps, and the one being moved along the row.
+    var appOptions by remember { mutableStateOf<InstalledTvApp?>(null) }
+    var movingApp by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(page) { if (page != TopPage.APPS) movingApp = null }
+    fun changeAppOrder(order: List<String>) {
+        // Putting an app on Home means it's in use after all.
+        order.filter { it in unused && it !in launcherAppOrder }.forEach { onAppUsed(it, true) }
+        onLauncherAppOrderChanged(order)
     }
+    fun homeApps() = homeAppsFor(usedApps, launcherAppOrder).map { it.packageName }
     fun launchProviderTarget(target: PlaybackTarget.ProviderHandoff): LaunchResult {
         val handoff = onHandoff(target)
         if (handoff is LaunchResult.Failed) {
@@ -388,9 +410,9 @@ fun UnifiedGuideApp(
     MaterialTheme(
         typography = TellyGridTypography,
         colorScheme = MaterialTheme.colorScheme.copy(
-            primary = Color(0xFF70C8FF),
-            background = Color(0xFF090D16),
-            surface = Color(0xFF151B28),
+            primary = Violet,
+            background = Color(0xFF21162E),
+            surface = Color(0xFF2C1D3A),
             onBackground = Color.White,
             onSurface = Color.White,
         ),
@@ -398,7 +420,12 @@ fun UnifiedGuideApp(
         // Back from a page returns to where it was opened from, and in the end to Home, rather than
         // leaving the launcher. Screens opened on top register their own handlers later, so they win.
         BackHandler(enabled = page != TopPage.HOME) {
-            page = if (page == TopPage.SEARCH || page == TopPage.SETTINGS) cameFrom else TopPage.HOME
+            page = when (page) {
+                TopPage.SEARCH, TopPage.SETTINGS -> cameFrom
+                TopPage.GUIDE -> guideFrom ?: TopPage.HOME
+                else -> TopPage.HOME
+            }
+            guideFrom = null
             status = null
         }
         // The player comes first: it covers whichever page started it, and Back returns to it.
@@ -431,6 +458,7 @@ fun UnifiedGuideApp(
                 hasReminder = guideSettings.reminders.any {
                     it.sameProgramme(GuideReminder.forProgramme(channel, programme))
                 },
+                now = now,
                 canRemind = programme.startsAt.isAfter(java.time.Instant.now()),
                 notificationsAllowed = notificationsAllowed,
                 onWatch = {
@@ -446,27 +474,19 @@ fun UnifiedGuideApp(
                 },
                 onBack = ::closeDetails,
             )
-        } else if (showingFilter) {
-            GuideFilterScreen(
-                settings = visibleSettings,
-                providers = providers,
-                onFilterSelected = { browseFilter = null; onGuideFilterChanged(it) },
-                onProviderSelected = { browseFilter = null; onGuideProviderFilterChanged(it) },
-                onClearFilters = { clearFilters() },
-                onBack = { showingFilter = false },
-            )
         } else when (page) {
             TopPage.HOME -> key(homeVisit) { saveableStateHolder.SaveableStateProvider("home$homeVisit") {
                 LauncherHomeScreen(
+                    style = guideSettings.homeStyle,
                     focus = homeFocus,
                     onBrowse = { filter ->
                         open(TopPage.GUIDE)
                         browseFilter = filter.takeUnless { it == GuideFilter.ALL }
                     },
                     status = status ?: guideStatus,
-                    featuredChannel = featured?.first,
-                    featuredProgramme = featured?.second,
-                    guideChannels = watchable,
+                    guideChannels = shownOnHome,
+                    channelsLoading = channels.isEmpty(),
+                    favouriteChannelIds = guideSettings.favouriteChannelIds,
                     nothingToWatch = channels.isNotEmpty() && watchable.isEmpty() && usedApps.none(::isHomeStreamingApp),
                     onSetUpWatching = ::openWatchingSetup,
                     linkedProviderApps = usedProviderApps,
@@ -485,22 +505,18 @@ fun UnifiedGuideApp(
                     hiddenWatchNextPackages = hiddenWatchNextPackages,
                     favouriteKeys = favouriteKeys,
                     onToggleFavourite = onFavouriteShowChanged,
+                    onAppOptions = { appOptions = it },
                 )
             } }
             TopPage.APPS -> LauncherAppsScreen(
                 installedApps = installedApps,
                 unusedPackages = unused,
                 appOrder = launcherAppOrder,
-                onAppOrderChanged = { order ->
-                    // Putting an app on Home means it's in use after all.
-                    order.filter { it in unused && it !in launcherAppOrder }.forEach { onAppUsed(it, true) }
-                    onLauncherAppOrderChanged(order)
-                },
-                watchNextPublishers = publishedRecommendations.watchNext.map { it.packageName }.toSet(),
-                hiddenWatchNextPackages = hiddenWatchNextPackages,
-                onToggleWatchNextApp = onToggleWatchNextApp,
+                onAppOrderChanged = ::changeAppOrder,
+                moving = movingApp,
+                onMovingChanged = { movingApp = it },
                 onLaunchApp = { app -> report(onLaunchInstalledApp(app)) },
-                onAppInfo = onOpenAppInfo,
+                onAppOptions = { appOptions = it },
                 onOpenPage = ::open,
             )
             TopPage.FAVOURITES -> LauncherFavouritesScreen(
@@ -511,10 +527,11 @@ fun UnifiedGuideApp(
                 onOpenFavourite = { openFavourite(it) },
                 onRemoveFavourite = onFavouriteShowChanged,
                 reminders = guideSettings.reminders,
-                onCancelReminder = onReminderChanged,
+                onReminder = onReminderChanged,
                 onShowInGuide = { reminder ->
                     onGuideSearchResult(reminder.channelId, reminder.programmeId, halfHourOf(java.time.Instant.ofEpochMilli(reminder.startsAtEpochMillis)).toEpochMilli())
                     open(TopPage.GUIDE)
+                    guideFrom = TopPage.FAVOURITES
                 },
                 onOpenPage = ::open,
             )
@@ -522,7 +539,7 @@ fun UnifiedGuideApp(
                 val searchable = remember(watchableGuideChannels, guideSettings) {
                     watchableGuideChannels.forGuideSettings(guideSettings.copy(filter = GuideFilter.ALL, providerFilter = null))
                 }
-                GuideSearchScreen(
+                saveableStateHolder.SaveableStateProvider("search$searchVisit") { GuideSearchScreen(
                     channels = searchable,
                     recentSearches = guideSettings.recentSearches,
                     onSearched = onSearched,
@@ -530,19 +547,27 @@ fun UnifiedGuideApp(
                     onResultSelected = { channel, programme ->
                         onGuideSearchResult(channel.id, programme.id, searchResultTimelineStart(programme))
                         open(TopPage.GUIDE)
+                        guideFrom = TopPage.SEARCH
                     },
                     onOpenPage = ::open,
-                )
+                ) }
             }
-            TopPage.SETTINGS -> key(settingsSession) { ProviderSetupScreen(
+            TopPage.SETTINGS -> key(settingsSession) { SettingsScreen(
                 providers = providers,
                 installedApps = installedApps,
                 suggestedApps = suggestedApps,
                 selections = selections,
                 channels = guideChannels,
                 guideSettings = guideSettings,
+                appsInUse = remember(apps, linkedProviderApps, unused) { watchingApps(apps, linkedProviderApps).count { it.packageName !in unused } },
                 onSelect = onProviderSelected,
                 onProviderEnabledChanged = onProviderEnabledChanged,
+                onHomeStyleChanged = {
+                    onHomeStyleChanged(it)
+                    // A different Home has different things to come back to.
+                    homeFocus.reset()
+                    saveableStateHolder.removeState("home$homeVisit")
+                },
                 onGuideDensityChanged = onGuideDensityChanged,
                 onShowAllChannelsChanged = onShowAllChannelsChanged,
                 onToggleHidden = onChannelVisibilityChanged,
@@ -550,12 +575,18 @@ fun UnifiedGuideApp(
                 onResetOrder = onResetChannelOrder,
                 onRestoreHiddenChannels = onRestoreHiddenChannels,
                 onRegionChanged = onRegionChanged,
+                refreshing = guideRefreshing,
+                onRefresh = onRefreshGuide,
                 startWithWatching = startWithWatching,
-                watchingSetup = watchingSetup,
-                homeOverrideEnabled = homeOverrideEnabled,
-                onEnableHomeOverride = onEnableHomeOverride,
+                watchingSetup = { onBack -> watchingSetup(::open, onBack) },
+                remoteAllowed = remoteAllowed,
+                homeOpensTellyGrid = homeOpensTellyGrid,
+                onHomeOpensTellyGrid = onHomeOpensTellyGrid,
+                onAllowRemote = onAllowRemote,
                 onOpenHomeSettings = onOpenHomeSettings,
-                onOpenAndroidSettings = onOpenAndroidSettings,
+                onOpenAndroidSettings = {
+                    if (!onOpenAndroidSettings()) showProblem("Your TV wouldn't open its settings from here. Try the Settings button on your remote.")
+                },
                 onOpenPage = ::open,
             ) }
             TopPage.GUIDE -> {
@@ -570,8 +601,8 @@ fun UnifiedGuideApp(
                     favouriteShowKeys = favouriteKeys,
                     onToggleFavouriteShow = { channel, programme -> onFavouriteShowChanged(programme.asFavourite(channel)) },
                     onToggleReminder = { channel, programme -> onReminderChanged(GuideReminder.forProgramme(channel, programme)) },
-                    refreshing = guideRefreshing,
-                    onRefresh = onRefreshGuide,
+                    onToggleFavouriteChannel = { onFavouriteChanged(it.id) },
+                    onHideChannel = { onChannelVisibilityChanged(it.id) },
                     onOpenFilter = { showingFilter = true },
                     onClearFilters = { if (watchableGuideChannels.isEmpty()) openWatchingSetup() else clearFilters() },
                     // A look at Sport or Movies shouldn't move the guide's own remembered place.
@@ -585,7 +616,77 @@ fun UnifiedGuideApp(
                     },
                     onProgrammeDetails = { channel, programme -> details = channel to programme },
                 )
+                if (showingFilter) {
+                    // Only what there is something to see for.
+                    val everything = remember(watchableGuideChannels, guideSettings) {
+                        watchableGuideChannels.forGuideSettings(guideSettings.copy(filter = GuideFilter.ALL, providerFilter = null))
+                    }
+                    val filters = remember(everything, visibleSettings) {
+                        GuideFilter.entries.filter { filter ->
+                            filter == GuideFilter.ALL || filter == visibleSettings.filter || filter !in APP_FILTERS &&
+                                everything.forGuideSettings(guideSettings.copy(filter = filter, providerFilter = null)).isNotEmpty()
+                        }
+                    }
+                    val services = remember(everything, visibleSettings) {
+                        (listOf(ProviderRegistry.freeview) + providers).filter { provider ->
+                            provider.id == visibleSettings.providerFilter ||
+                                everything.forGuideSettings(guideSettings.copy(filter = GuideFilter.ALL, providerFilter = provider.id)).isNotEmpty()
+                        }.map { it.id to it.displayName }
+                    }
+                    GuideFilterPanel(
+                        settings = visibleSettings,
+                        filters = filters,
+                        providers = services,
+                        onFilterSelected = { browseFilter = null; onGuideFilterChanged(it) },
+                        onProviderSelected = {
+                            // Keeps the type that was being browsed, so the two can be put together.
+                            browseFilter?.let(onGuideFilterChanged)
+                            browseFilter = null
+                            onGuideProviderFilterChanged(it)
+                        },
+                        onBack = { showingFilter = false },
+                    )
+                }
             }
+        }
+        appOptions?.let { app ->
+            val onHome = app.packageName in homeApps()
+            AppOptionsPanel(
+                app = app,
+                onHome = onHome,
+                inWatchNext = (app.packageName !in hiddenWatchNextPackages).takeIf { publishedRecommendations.watchNext.any { it.packageName == app.packageName } },
+                onOpen = { report(onLaunchInstalledApp(app)) },
+                onHomeChanged = { add -> changeAppOrder(if (add) homeApps() + app.packageName else homeApps() - app.packageName) },
+                onMove = {
+                    if (page != TopPage.APPS) open(TopPage.APPS)
+                    movingApp = app.packageName
+                },
+                onToggleWatchNext = { onToggleWatchNextApp(app.packageName) },
+                onInfo = { onOpenAppInfo(app) },
+                onDismiss = { appOptions = null },
+            )
+        }
+        val starting = guideSettings.reminders.firstOrNull { reminder ->
+            val until = reminder.startsAtEpochMillis - now.toEpochMilli()
+            until in -60_000L..60_000L && reminder !in answeredReminders && !(nativeChannel != null && reminder.channelId == nativeGuideChannelId)
+        }
+        val startingChannel = starting?.let { reminder -> channels.firstOrNull { it.id == reminder.channelId } }
+        if (starting != null && startingChannel != null) {
+            val programme = startingChannel.programmes.firstOrNull { it.id == starting.programmeId }
+                ?: startingChannel.programmes.firstOrNull { it.startsAt.toEpochMilli() == starting.startsAtEpochMillis }
+            ReminderCard(
+                reminder = starting,
+                programme = programme,
+                onWatch = {
+                    answeredReminders = answeredReminders + starting
+                    details = null
+                    if (programme != null) launch(startingChannel, programme)
+                },
+                onDismiss = { answeredReminders = answeredReminders + starting },
+            )
         }
     } }
 }
+
+/** These are apps, so they're in the other column. */
+private val APP_FILTERS = setOf(GuideFilter.FREEVIEW, GuideFilter.FAST)

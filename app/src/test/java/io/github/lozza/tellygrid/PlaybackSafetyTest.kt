@@ -191,7 +191,7 @@ class PlaybackSafetyTest {
 
     @Test
     fun `pluto filter is explicit rather than a generic FAST bucket`() {
-        assertEquals("PLUTO TV", io.github.lozza.tellygrid.data.GuideFilter.FAST.label)
+        assertEquals("Pluto TV", io.github.lozza.tellygrid.data.GuideFilter.FAST.label)
         assertTrue(ChannelCatalog.channels.any { it.provider.id == ProviderId.PLUTO_TV })
     }
 

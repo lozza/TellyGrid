@@ -1,110 +1,69 @@
 package io.github.lozza.tellygrid.ui
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.focusable
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import io.github.lozza.tellygrid.data.GuideFilter
 import io.github.lozza.tellygrid.data.GuideSettings
-import io.github.lozza.tellygrid.data.ProviderApp
 import io.github.lozza.tellygrid.data.ProviderId
 
-/** D-pad-first category and provider filter editor. Selections combine rather than replace. */
+/** Picks which channels the Guide shows, by type, by app, or both together, over the Guide itself. */
 @Composable
-fun GuideFilterScreen(
+internal fun GuideFilterPanel(
     settings: GuideSettings,
-    providers: List<ProviderApp>,
+    /** Only the types and apps that have something to show. */
+    filters: List<GuideFilter>,
+    providers: List<Pair<ProviderId, String>>,
     onFilterSelected: (GuideFilter) -> Unit,
     onProviderSelected: (ProviderId?) -> Unit,
-    onClearFilters: () -> Unit,
     onBack: () -> Unit,
 ) {
-    BackHandler(onBack = onBack)
-    Column(
-        Modifier.fillMaxSize().background(ScreenBackground).then(ScreenPadding),
-    ) {
-        ScreenTitle("GUIDE FILTERS", "Pick a type of channel, an app, or both.")
-        Spacer(Modifier.height(22.dp))
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 28.dp)) {
-            item {
-                FilterRow(
-                    title = "Clear filters",
-                    detail = "Back to all your channels",
-                    selected = settings.filter == GuideFilter.ALL && settings.providerFilter == null,
-                    onClick = onClearFilters,
-                    requestInitialFocus = true,
-                )
-            }
-            item { FilterSection("Categories") }
-            items(GuideFilter.values().filter { it != GuideFilter.ALL }, key = { it.name }) { filter ->
-                FilterRow(
-                    title = filter.label.split(' ').joinToString(" ") { word ->
-                        if (word.length <= 3) word else word.lowercase().replaceFirstChar { it.titlecase() }
-                    },
-                    detail = if (settings.filter == filter) "Selected" else "",
-                    selected = settings.filter == filter,
-                    onClick = { onFilterSelected(filter) },
-                )
-            }
-            item { FilterSection("Apps") }
-            item {
-                FilterRow(
-                    title = "Any app",
-                    detail = if (settings.providerFilter == null) "Selected" else "",
-                    selected = settings.providerFilter == null,
-                    onClick = { onProviderSelected(null) },
-                )
-            }
-            items(providers, key = { it.id }) { provider ->
-                val selected = settings.providerFilter == provider.id
-                FilterRow(
-                    title = provider.displayName,
-                    detail = if (selected) "Selected" else "",
-                    selected = selected,
-                    onClick = { onProviderSelected(if (selected) null else provider.id) },
-                )
+    Dialog(onDismissRequest = onBack, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        Box(Modifier.fillMaxSize().background(Color(0x9E0E0916))) {
+            Column(Modifier.width(500.dp).fillMaxHeight().background(PanelBackground).padding(start = 32.dp, end = 32.dp, top = 48.dp)) {
+                PageTitle("What do you want to see?", "Pick a type of channel, an app, or both.")
+                Spacer(Modifier.height(14.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Choices(Modifier.weight(1f)) {
+                        filters.forEach { filter ->
+                            OptionRow(filter.label, { onFilterSelected(filter) }, ticked = settings.filter == filter, height = 39.dp, initialFocus = settings.filter == filter)
+                        }
+                    }
+                    Choices(Modifier.weight(1f)) {
+                        OptionRow("Any app", { onProviderSelected(null) }, ticked = settings.providerFilter == null, height = 39.dp)
+                        providers.forEach { (id, name) ->
+                            val picked = settings.providerFilter == id
+                            OptionRow(name, { onProviderSelected(if (picked) null else id) }, ticked = picked, height = 39.dp)
+                        }
+                    }
+                }
             }
         }
     }
 }
 
 @Composable
-private fun FilterSection(title: String) = SettingsSection(title)
-
-@Composable
-private fun FilterRow(
-    title: String,
-    detail: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-    requestInitialFocus: Boolean = false,
-) = SettingsRow(title, detail, if (selected) "SELECTED" else "SELECT", onClick, selected, requestInitialFocus)
+private fun Choices(modifier: Modifier, content: @Composable ColumnScope.() -> Unit) {
+    Column(
+        modifier.focusGroup().verticalScroll(rememberScrollState()).padding(start = 3.dp, end = 3.dp, top = 4.dp, bottom = 40.dp),
+        verticalArrangement = Arrangement.spacedBy(7.dp), content = content,
+    )
+}

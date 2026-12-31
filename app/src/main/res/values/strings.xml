@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">TellyGrid</string>
-    <string name="home_override_accessibility_label">TellyGrid Home button</string>
-    <string name="home_override_accessibility_description">Makes the Home button on your remote open TellyGrid. You can set up other buttons too, in TellyGrid\'s settings. TellyGrid can\'t see what\'s on your screen.</string>
+    <string name="home_override_accessibility_label">TellyGrid</string>
+    <string name="home_override_accessibility_description">Lets the Home button and other buttons on your remote open TellyGrid. You choose which ones in TellyGrid\'s settings. It can\'t see what\'s on your screen.</string>
 </resources>

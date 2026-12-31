@@ -13,6 +13,9 @@ import android.view.accessibility.AccessibilityEvent
 import io.github.lozza.tellygrid.MainActivity
 
 /**
+ * TellyGrid's one switch in Android's Accessibility settings. It looks after the Home button and the
+ * buttons set up in Settings, each of which is its own choice there.
+ *
  * Optional launcher fallback for Android TV builds that refuse to persist a
  * third-party Home role. The stock launcher stays installed, while the Home
  * key is swallowed and TellyGrid is opened instead, after the user explicitly
@@ -36,6 +39,8 @@ class HomeOverrideAccessibilityService : AccessibilityService() {
     override fun onKeyEvent(event: KeyEvent): Boolean {
         val keyCode = event.keyCode
         if (keyCode == KeyEvent.KEYCODE_HOME) {
+            // Left to the TV, if that's what was picked in Settings.
+            if (!HomeButton.opensTellyGrid(this)) return false
             if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) launchTellyGrid()
             // Consume down, repeats (long press) and up so the system never starts its own Home.
             return true
@@ -89,7 +94,7 @@ class HomeOverrideAccessibilityService : AccessibilityService() {
         // Safety net for paths that bypass the key, e.g. Back out of an app when
         // the stock launcher is still the system default Home.
         val pkg = event?.packageName?.toString() ?: return
-        if (pkg in stockLaunchers) launchTellyGrid(debounce = false)
+        if (pkg in stockLaunchers && HomeButton.opensTellyGrid(this)) launchTellyGrid(debounce = false)
     }
 
     override fun onInterrupt() = Unit

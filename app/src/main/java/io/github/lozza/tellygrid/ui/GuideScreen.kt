@@ -22,6 +22,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.zIndex
+import io.github.lozza.tellygrid.data.ProviderRegistry
+import java.util.Locale
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -98,24 +104,19 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
-private val Ink = Color(0xFF21162E)
-private val InkRaised = Color(0xFF422E4E)
-private val InkGone = Color(0xFF35253F)
-private val InkQuiet = Color(0xFF18131F)
-private val Paper = Color(0xFFF7F3FF)
-private val Muted = Color(0xFFB4A9CC)
-private val Signal = Color(0xFFA88CFF)
-private val FocusRed = Color(0xFFFF365B)
-private val FocusGone = Color(0xFFD92A4C)
-private val Live = Color(0xFFFFB52E)
-private val RecordDotRed = Color(0xFFE8173A)
-private val TileShape = RoundedCornerShape(3.dp)
-internal val stationWidth = 200.dp
+private val Quiet = Color(0xFFD5CDE1)
+private val LaterText = Color(0xFFD8D0E4)
+private val OnNowFill = Brush.verticalGradient(listOf(Color(0x45D6B4FF), Color(0x2ED6B4FF)))
+private val LaterFill = Color(0x1AD6B4FF)
+private val ChannelFill = Color(0x94100B18)
+private val ChannelFillSelected = Color(0xE6100B18)
+/** The channel names and the gap after them. */
+internal val stationWidth = 152.dp
 internal val rowGap = 3.dp
 internal val guideWindowLength: Duration = Duration.ofHours(2)
 private val zone: ZoneId = ZoneId.systemDefault()
 internal val guideTimeFormat = DateTimeFormatter.ofPattern("HH:mm").withZone(zone)
-private val dayFormatter = DateTimeFormatter.ofPattern("EEE d")
+private val dayFormatter = DateTimeFormatter.ofPattern("EEEE", Locale.UK)
 
 @Composable
 fun GuideScreen(
@@ -127,14 +128,14 @@ fun GuideScreen(
     status: String?,
     onProgrammeSelected: (GuideChannel, Programme) -> Unit,
     onOpenPage: (TopPage) -> Unit,
-    refreshing: Boolean,
-    onRefresh: () -> Unit,
     settings: GuideSettings,
     onOpenFilter: () -> Unit,
     onClearFilters: () -> Unit,
     position: GuidePosition,
     onMoved: (channelId: String?, programmeId: String?, windowStartEpochMillis: Long) -> Unit,
     onProgrammeDetails: (GuideChannel, Programme) -> Unit,
+    onToggleFavouriteChannel: (GuideChannel) -> Unit,
+    onHideChannel: (GuideChannel) -> Unit,
     favouriteShowKeys: Set<String> = emptySet(),
     onToggleFavouriteShow: (GuideChannel, Programme) -> Unit = { _, _ -> },
     onToggleReminder: (GuideChannel, Programme) -> Unit = { _, _ -> },
@@ -165,11 +166,12 @@ fun GuideScreen(
 
     val gridFocus = remember { FocusRequester() }
     val dayFocus = remember { FocusRequester() }
+    val filterFocus = remember { FocusRequester() }
     val menuFocus = remember { FocusRequester() }
     var gridFocused by remember { mutableStateOf(false) }
     var firstRow by remember(position) { mutableIntStateOf(position.firstRow ?: (moves.channelIndex(cursor) - 1).coerceAtLeast(0)) }
     DisposableEffect(position) { onDispose { position.firstRow = firstRow } }
-    val rows = if (settings.density == GuideDensity.COMPACT) 9 else 7
+    val rows = if (settings.density == GuideDensity.COMPACT) 8 else 6
     val selectedIndex = moves.channelIndex(cursor)
     val topRow = topRowFor(selectedIndex, firstRow, rows, channels.size)
     SideEffect { firstRow = topRow }
@@ -191,17 +193,19 @@ fun GuideScreen(
         }
     }
 
+    // What OK was held on, or the blue button pressed for.
+    var showingOptions by remember { mutableStateOf(false) }
     fun openSelected() {
         when {
             typed.isNotEmpty() -> goToTyped()
             channel == null -> onClearFilters()
+            cursor.onChannelName -> showingOptions = true
             programme == null -> Unit
-            cursor.onChannelName -> onProgrammeDetails(channel, programme)
             else -> onProgrammeSelected(channel, programme)
         }
     }
-    fun openDetails() {
-        if (channel != null && programme != null) onProgrammeDetails(channel, programme)
+    fun openOptions() {
+        if (channel != null) showingOptions = true
     }
 
     val actions = if (channel == null || cursor.onChannelName) emptyList() else programmeActions(
@@ -215,7 +219,7 @@ fun GuideScreen(
         when (action) {
             ProgrammeAction.REMIND, ProgrammeAction.CANCEL_REMINDER -> programme?.let { onToggleReminder(channel, it) }
             ProgrammeAction.ADD_TO_WATCHLIST, ProgrammeAction.REMOVE_FROM_WATCHLIST -> programme?.let { onToggleFavouriteShow(channel, it) }
-            ProgrammeAction.MORE -> openDetails()
+            ProgrammeAction.MORE -> openOptions()
         }
     }
 
@@ -226,7 +230,7 @@ fun GuideScreen(
         }
         if (event.type == KeyEventType.KeyUp) {
             when (event.key) {
-                Key.Info, Key.Menu -> openDetails()
+                Key.Info, Key.Menu -> openOptions()
                 // The Record button does the same as red, as it's the one people reach for.
                 Key.MediaRecord -> actions.forKey(android.view.KeyEvent.KEYCODE_PROG_RED)?.let { perform(it) }
                 else -> return false
@@ -242,7 +246,7 @@ fun GuideScreen(
             Key.DirectionRight -> go(moves.later(cursor))
             Key.DirectionLeft -> go(moves.earlier(cursor))
             Key.DirectionDown -> go(moves.vertical(cursor, 1))
-            Key.DirectionUp -> if (!go(moves.vertical(cursor, -1))) runCatching { dayFocus.requestFocus() }
+            Key.DirectionUp -> if (!go(moves.vertical(cursor, -1))) runCatching { filterFocus.requestFocus() }
             Key.ChannelUp, Key.PageUp -> go(moves.vertical(cursor, -(rows - 1)))
             Key.ChannelDown, Key.PageDown -> go(moves.vertical(cursor, rows - 1))
             Key.MediaFastForward -> go(moves.toTime(cursor, cursor.windowStart.plus(guideWindowLength)))
@@ -253,43 +257,68 @@ fun GuideScreen(
         return true
     }
 
-    Column(Modifier.fillMaxSize().background(ScreenBackgroundDark)) {
-        Box(Modifier.onDown { runCatching { dayFocus.requestFocus() }.isSuccess }) {
-            TopMenu(TopPage.GUIDE, onOpenPage, selectedRequester = menuFocus, slim = true) {
-                GuideButton(settings.headerFilterLabel, onOpenFilter)
-                Spacer(Modifier.width(8.dp))
-                RefreshButton(refreshing, onRefresh)
-                Spacer(Modifier.width(16.dp))
-            }
-        }
-        Column(Modifier.weight(1f).padding(start = 28.dp, end = 28.dp, bottom = 9.dp)) {
-            ProgrammePanel(channel, programme, cursor.onChannelName, status, startingSoon, now)
-            Spacer(Modifier.height(8.dp))
-            Row(Modifier.fillMaxWidth().height(28.dp)) {
-                DayChips(
-                    dates = dates,
-                    selected = cursor.windowStart.atZone(zone).toLocalDate(),
-                    today = today,
-                    focus = dayFocus,
-                    onUp = { runCatching { menuFocus.requestFocus() }.isSuccess },
-                    onDown = { runCatching { gridFocus.requestFocus() }.isSuccess },
-                    onSelected = { date ->
-                        go(moves.toTime(cursor, if (date == today) now else timelineStartForGuideDate(date, zone)))
-                        runCatching { gridFocus.requestFocus() }
-                    },
-                )
+    if (showingOptions && channel != null) GuideOptions(
+        channel = channel,
+        programme = programme.takeUnless { cursor.onChannelName },
+        now = now,
+        actions = actions,
+        isFavouriteChannel = channel.id in settings.favouriteChannelIds,
+        onWatch = { programme?.let { onProgrammeSelected(channel, it) } },
+        onAction = { perform(it) },
+        onDetails = { programme?.let { onProgrammeDetails(channel, it) } },
+        onToggleFavouriteChannel = { onToggleFavouriteChannel(channel) },
+        onHideChannel = { onHideChannel(channel) },
+        onDismiss = { showingOptions = false },
+    )
+
+    Box(Modifier.fillMaxSize().background(GuideBackground)) {
+        // Waits for the highlight to rest, so flying through the Guide doesn't fetch every picture.
+        FadedPicture(programme?.imageUri.takeUnless { cursor.onChannelName }, 620.dp, 240.dp, Modifier.align(Alignment.TopEnd), settleMillis = 250)
+        MenuShade(Color(0xFF1B1227))
+        ProgrammePanel(channel, programme, cursor.onChannelName, now)
+        val note = startingSoon?.let { "Your reminder: ${it.programmeTitle} is on ${it.channelName} at ${guideTimeFormat.format(Instant.ofEpochMilli(it.startsAtEpochMillis))}" } ?: status
+        if (note != null) Text(
+            note, color = VioletSoft, fontSize = 11.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.align(Alignment.TopEnd).padding(top = 209.dp, end = Edge).widthIn(max = 520.dp),
+        )
+        Column(Modifier.fillMaxSize().padding(start = Edge, end = Edge, top = 203.dp)) {
+            DayNames(
+                dates = dates,
+                selected = cursor.windowStart.atZone(zone).toLocalDate(),
+                today = today,
+                focus = dayFocus,
+                onUp = { runCatching { menuFocus.requestFocus() }.isSuccess },
+                onDown = { runCatching { filterFocus.requestFocus() }.isSuccess },
+                onSelected = { date ->
+                    go(moves.toTime(cursor, if (date == today) now else timelineStartForGuideDate(date, zone)))
+                    runCatching { gridFocus.requestFocus() }
+                },
+            )
+            Row(Modifier.padding(top = 12.5.dp).fillMaxWidth().height(27.dp)) {
+                Box(Modifier.width(stationWidth)) {
+                    QuietTab(
+                        settings.filterName, selected = false, onClick = onOpenFilter,
+                        modifier = Modifier.focusRequester(filterFocus).onPreviewKeyEvent { event ->
+                            event.type == KeyEventType.KeyDown && when (event.key) {
+                                Key.DirectionUp -> runCatching { dayFocus.requestFocus() }.isSuccess
+                                Key.DirectionDown -> runCatching { gridFocus.requestFocus() }.isSuccess
+                                Key.DirectionLeft, Key.DirectionRight -> true
+                                else -> false
+                            }
+                        },
+                    )
+                }
                 TimeLabels(cursor.windowStart, now)
             }
-            Spacer(Modifier.height(4.dp))
             // One thing to highlight, not hundreds: the grid works out where each press goes and
             // draws it, so there is no hunting for the nearest tile and nothing to get lost.
             BoxWithConstraints(
                 Modifier
-                    .weight(1f)
+                    .height(225.dp)
                     .fillMaxWidth()
                     .focusRequester(gridFocus)
                     .onFocusChanged { gridFocused = it.isFocused }
-                    .dpadOkPress({ openSelected() }, { openDetails() })
+                    .dpadOkPress({ openSelected() }, { openOptions() })
                     .onKeyEvent { onGridKey(it) }
                     .focusable()
                     .semantics {
@@ -325,7 +354,7 @@ fun GuideScreen(
                             now = now,
                             rowHeight = rowHeight,
                             gridWidth = gridWidth,
-                            active = gridFocused,
+                            active = gridFocused && !showingOptions,
                             favouriteShowKeys = favouriteShowKeys,
                             onPicked = { item, chosen -> pick(item, chosen) },
                         )
@@ -333,8 +362,67 @@ fun GuideScreen(
                 }
                 if (typed.isNotEmpty()) TypedNumber(typed, channels, Modifier.align(Alignment.Center))
             }
-            ButtonBar(actions, Modifier.height(20.dp).padding(start = 8.dp, top = 5.dp))
+            ButtonBar(actions, okDoes(channel, programme, cursor.onChannelName, now), Modifier.padding(top = 16.dp).height(14.dp))
         }
+        TopMenu(TopPage.GUIDE, onOpenPage, selectedRequester = menuFocus, modifier = Modifier.onDown { runCatching { dayFocus.requestFocus() }.isSuccess })
+    }
+}
+
+/** Everything that can be done with a programme, or with its channel when the channel's name is highlighted. */
+@Composable
+internal fun GuideOptions(
+    channel: GuideChannel,
+    programme: Programme?,
+    now: Instant,
+    actions: List<ProgrammeAction>,
+    isFavouriteChannel: Boolean,
+    onWatch: () -> Unit,
+    onAction: (ProgrammeAction) -> Unit,
+    onDetails: () -> Unit,
+    onToggleFavouriteChannel: () -> Unit,
+    onHideChannel: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    fun choose(action: () -> Unit) {
+        onDismiss()
+        action()
+    }
+    if (programme == null) {
+        OptionsPanel(channel.name, onDismiss, detail = listOf("Number ${channel.number}", channel.providerLabel).filter { it != channel.name }.joinToString(", ")) {
+            OptionRow("Watch now", { choose(onWatch) }, initialFocus = true)
+            OptionRow(if (isFavouriteChannel) "Take off favourites" else "Favourite channel", { choose(onToggleFavouriteChannel) })
+            OptionRow("Hide this channel", { choose(onHideChannel) })
+        }
+        return
+    }
+    val later = programme.startsAt.isAfter(now)
+    OptionsPanel(
+        programme.title, onDismiss,
+        detail = if (programme.hasTimes) "${channel.name}, ${if (later) dayAndTime(programme.startsAt, now) else timeOfDay(programme.startsAt)} to ${timeOfDay(programme.endsAt)}" else channel.name,
+        picture = programme.imageUri?.let { uri -> { PanelPicture(uri) } },
+    ) {
+        if (!later) OptionRow("Watch now", { choose(onWatch) }, initialFocus = true)
+        val offered = actions.filter { it != ProgrammeAction.MORE }.sortedByDescending { it == ProgrammeAction.REMIND || it == ProgrammeAction.CANCEL_REMINDER }
+        offered.forEachIndexed { index, action ->
+            OptionRow(action.label, { choose { onAction(action) } }, mark = action.colour, initialFocus = later && index == 0)
+        }
+        OptionRow("More about this", { choose(onDetails) }, initialFocus = later && offered.isEmpty())
+        OptionRow("Hide this channel", { choose(onHideChannel) })
+    }
+}
+
+/** What pressing OK will do, said in the corner. */
+internal fun okDoes(channel: GuideChannel?, programme: Programme?, onChannelName: Boolean, now: Instant): String? = when (val target = channel?.playback) {
+    null -> null
+    is PlaybackTarget.Unavailable -> null
+    else -> when {
+        onChannelName -> "OK for channel options"
+        programme == null -> null
+        programme.opensDetailsAt(now) -> "OK to see more"
+        target is PlaybackTarget.PublishedChannel -> "OK to watch in ${target.appLabel}"
+        target is PlaybackTarget.ProviderHandoff && (programme.contentUri != null || target.channelUri == null && target.terrestrialLcn == null) ->
+            "OK to open ${target.provider.displayName}"
+        else -> "OK to watch"
     }
 }
 
@@ -373,13 +461,18 @@ internal fun ChannelGrid(
         val waiting = if (restedAt < 0) emptyList() else listOf(restedAt - 1, restedAt + rows)
         (waiting + (topRow until topRow + rows)).filter { it in channels.indices }.distinct().sorted()
     }
-    Box(Modifier.fillMaxSize().clipToBounds()) {
+    Box(Modifier.fillMaxSize()) {
         drawn.forEach { index ->
             val item = channels[index]
             key(item.id) {
                 val selected = index == selectedIndex
-                // Only the row being left and the row being entered have anything to redraw.
-                Box(Modifier.offset(y = (rowHeight + rowGap) * (index - topRow))) {
+                val waiting = index < topRow || index >= topRow + rows
+                // Only the row being left and the row being entered have anything to redraw. The
+                // highlighted one goes on top, so its glow falls on the channels either side.
+                Box(
+                    Modifier.zIndex(if (selected) 1f else 0f).offset(y = (rowHeight + rowGap) * (index - topRow))
+                        .graphicsLayer { alpha = if (waiting) 0f else 1f },
+                ) {
                     ChannelRow(
                         channel = item,
                         windowStart = cursor.windowStart,
@@ -407,15 +500,15 @@ internal val KeyEvent.typedDigit: Char?
         else -> null
     }
 
-private fun Modifier.onDown(action: () -> Boolean): Modifier = onPreviewKeyEvent { event ->
+internal fun Modifier.onDown(action: () -> Boolean): Modifier = onPreviewKeyEvent { event ->
     event.type == KeyEventType.KeyDown && event.key == Key.DirectionDown && action()
 }
 
 @Composable
 private fun GridMessage(title: String, detail: String?) {
-    Column(Modifier.padding(24.dp)) {
-        Text(title, color = Paper, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-        if (detail != null) Text(detail, color = Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
+    Column(Modifier.padding(top = 30.dp)) {
+        BigTitle(title, 26f, lines = 1)
+        if (detail != null) Text(detail, color = PaperSoft, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
     }
 }
 
@@ -423,22 +516,50 @@ private fun GridMessage(title: String, detail: String?) {
 internal fun TypedNumber(typed: String, channels: List<GuideChannel>, modifier: Modifier) {
     val match = remember(typed, channels) { typed.toIntOrNull()?.let { number -> channels.firstOrNull { it.number == number } } }
     Row(
-        modifier
-            .clip(RoundedCornerShape(8.dp))
-            .background(InkQuiet.copy(alpha = 0.96f))
-            .border(2.dp, Signal, RoundedCornerShape(8.dp))
-            .padding(horizontal = 26.dp, vertical = 14.dp),
+        modifier.clip(LookShape).background(Color(0xF2100B18)).padding(horizontal = 26.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(typed, color = Paper, fontSize = 38.sp, fontWeight = FontWeight.Black)
-        if (match != null) Text(match.name, color = Signal, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 18.dp))
+        Text(typed, color = Paper, fontSize = 46.sp, letterSpacing = (-1.5).sp, fontWeight = FontWeight.ExtraLight)
+        if (match != null) Text(match.name, color = VioletSoft, fontSize = 20.sp, modifier = Modifier.padding(start = 18.dp))
     }
 }
+
+/** A name that can be picked, with the menu's violet line under the one that's showing. */
+@Composable
+internal fun QuietTab(label: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    var focused by remember { mutableStateOf(false) }
+    val bright = selected || focused
+    Text(
+        label,
+        color = if (bright) Paper else Color(0xFFCFC7DC),
+        fontSize = 12.sp,
+        lineHeight = 15.sp,
+        fontWeight = if (bright) FontWeight.SemiBold else FontWeight.Normal,
+        maxLines = 1,
+        softWrap = false,
+        modifier = modifier
+            .onFocusChanged { focused = it.isFocused }
+            .clickable(onClick = onClick)
+            .focusable()
+            .drawBehind {
+                if (focused) drawRoundRect(
+                    TabGlow, topLeft = Offset(-7.dp.toPx(), 0f), size = Size(size.width + 14.dp.toPx(), size.height),
+                    cornerRadius = CornerRadius(LookCorner.toPx()),
+                )
+                if (bright) drawRect(
+                    if (focused) Paper else Violet, topLeft = Offset(0f, size.height - 1.5.dp.toPx()), size = Size(size.width, 1.5.dp.toPx()),
+                )
+            }
+            .padding(top = 3.dp, bottom = 5.5.dp),
+    )
+}
+
+private val TabGlow = Brush.verticalGradient(listOf(Color(0x148B5CFF), Color(0x8C8B5CFF)))
 
 /** A plain Row (not LazyRow) so every day is always there to be highlighted. */
 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
-private fun DayChips(
+private fun DayNames(
     dates: List<LocalDate>,
     selected: LocalDate,
     today: LocalDate,
@@ -449,7 +570,7 @@ private fun DayChips(
 ) {
     val focusOn = selected.takeIf { it in dates } ?: dates.firstOrNull()
     Row(
-        Modifier.width(stationWidth).fillMaxHeight().focusGroup()
+        Modifier.focusGroup()
             .onPreviewKeyEvent { event ->
                 event.type == KeyEventType.KeyDown && when (event.key) {
                     Key.DirectionUp -> onUp()
@@ -457,35 +578,24 @@ private fun DayChips(
                     else -> false
                 }
             },
-        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(20.dp),
     ) {
         dates.forEach { date -> key(date.toEpochDay()) {
-            var focused by remember { mutableStateOf(false) }
-            Text(
+            QuietTab(
                 when (date) {
-                    today -> "TODAY"
-                    today.plusDays(1) -> "TOMORROW"
-                    else -> date.format(dayFormatter).uppercase()
+                    today -> "Today"
+                    today.plusDays(1) -> "Tomorrow"
+                    else -> date.format(dayFormatter)
                 },
-                color = if (focused || date == selected) Paper else Muted,
-                fontSize = 10.sp,
-                fontWeight = FontWeight.Black,
-                letterSpacing = 0.3.sp,
-                maxLines = 1,
-                softWrap = false,
+                selected = date == selected,
+                onClick = { onSelected(date) },
                 modifier = Modifier
                     .then(if (date == focusOn) Modifier.focusRequester(focus) else Modifier)
                     // There's nothing beyond either end, so don't let it wander off to the menu.
                     .focusProperties {
                         if (date == dates.first()) left = FocusRequester.Cancel
                         if (date == dates.last()) right = FocusRequester.Cancel
-                    }
-                    .clip(TileShape)
-                    .background(if (focused) FocusRed else if (date == selected) InkQuiet else Color.Transparent)
-                    .onFocusChanged { focused = it.isFocused }
-                    .clickable { onSelected(date) }
-                    .focusable()
-                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                    },
             )
         } }
     }
@@ -493,115 +603,77 @@ private fun DayChips(
 
 /** What is highlighted: its name, when it's on and what it's about. */
 @Composable
-private fun ProgrammePanel(
-    channel: GuideChannel?,
-    programme: Programme?,
-    onChannelName: Boolean,
-    status: String?,
-    startingSoon: GuideReminder?,
-    now: Instant,
-) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .height(90.dp)
-            .clip(RoundedCornerShape(5.dp))
-            .background(PanelBackground),
-    ) {
-        Column(Modifier.weight(1f).padding(start = 18.dp, end = 18.dp, top = 7.dp)) {
-            Text(
-                text = if (onChannelName) channel?.name.orEmpty() else programme?.title ?: channel?.name.orEmpty(),
-                color = Paper,
-                fontSize = 22.sp,
-                lineHeight = 25.sp,
-                fontWeight = FontWeight.Black,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Row(Modifier.padding(top = 2.dp, bottom = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (channel != null) Text(
-                    text = if (onChannelName) listOfNotNull("Number ${channel.number}", channel.providerLabel.takeIf { it != channel.name }).joinToString("  ·  ") else listOfNotNull(
-                        channel.name,
-                        programme?.takeIf { it.hasTimes }?.let { "${guideTimeFormat.format(it.startsAt)} to ${guideTimeFormat.format(it.endsAt)}" },
-                        programme?.takeIf { it.hasTimes && it.isOnAt(now) }?.let { minutesLeft(it, now) },
-                    ).joinToString("  ·  "),
-                    color = Signal,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                )
-                if (!onChannelName && !programme?.episodeLabel.isNullOrBlank()) {
-                    Text("  ·  ${programme?.episodeLabel}", color = Muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-            }
-            Text(
-                text = when {
-                    onChannelName -> "Press OK to make it a favourite or hide it"
-                    else -> programme?.synopsis?.takeIf { it.isNotBlank() } ?: if (programme == null && channel != null) "Nothing listed for this time" else ""
-                },
-                color = Muted,
-                fontSize = 12.sp,
-                lineHeight = 15.sp,
-                // A reminder or a problem takes the second line.
-                maxLines = if (startingSoon != null || status != null) 1 else 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            val note = startingSoon?.let { "Your reminder: ${it.programmeTitle} is on ${it.channelName} at ${guideTimeFormat.format(Instant.ofEpochMilli(it.startsAtEpochMillis))}" } ?: status
-            if (note != null) Text(note, color = Live, fontSize = 11.sp, lineHeight = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        ProgrammeArtwork(programme?.imageUri, channel?.logoUri, if (onChannelName) "CHANNEL OPTIONS  ›" else actionLabel(channel, programme, now))
-    }
-}
-
-internal fun minutesLeft(programme: Programme, now: Instant): String {
-    val minutes = Duration.between(now, programme.endsAt).toMinutes()
-    return if (minutes < 1) "ending now" else if (minutes < 60) "$minutes min left" else "${minutes / 60}h ${minutes % 60}m left"
-}
-
-@Composable
-private fun ProgrammeArtwork(imageUri: String?, logoUri: String?, action: String) {
-    // Waits for the highlight to rest, so flying through the Guide doesn't fetch every picture.
-    val image by rememberRemoteImage(imageUri, maxWidth = 480, settleMillis = 200)
-    val logo by rememberRemoteImage(logoUri, maxWidth = 160)
-    Box(Modifier.width(190.dp).fillMaxHeight()) {
-        val picture = image
-        if (picture != null) {
-            Image(picture, null, Modifier.fillMaxSize(), alignment = Alignment.TopCenter, contentScale = ContentScale.Crop)
-            Box(Modifier.fillMaxSize().background(ArtworkFade))
-        } else logo?.let {
-            Image(it, null, Modifier.fillMaxSize().padding(start = 50.dp, end = 50.dp, top = 12.dp, bottom = 34.dp), contentScale = ContentScale.Fit)
-        }
-        if (action.isNotEmpty()) Text(
-            text = action,
-            color = Ink,
-            fontWeight = FontWeight.Black,
-            fontSize = 10.sp,
-            letterSpacing = 0.5.sp,
-            maxLines = 1,
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .background(Signal)
-                .padding(horizontal = 11.dp, vertical = 5.dp),
+private fun ProgrammePanel(channel: GuideChannel?, programme: Programme?, onChannelName: Boolean, now: Instant) {
+    if (channel == null) return
+    Column(Modifier.padding(start = Edge, top = 74.dp).width(560.dp)) {
+        ProgrammeLine(
+            channel,
+            if (onChannelName) listOfNotNull("Number ${channel.number}", channel.providerLabel.takeIf { it != channel.name })
+            else listOfNotNull(
+                programme?.takeIf { it.hasTimes }?.let { "${timeOfDay(it.startsAt)} to ${timeOfDay(it.endsAt)}" },
+                programme?.takeIf { it.hasTimes && it.isOnAt(now) }?.let { timeLeft(it, now) },
+                programme?.episodeLabel?.takeIf(String::isNotBlank),
+            ),
+        )
+        GuideTitle(if (onChannelName) channel.name else programme?.title ?: channel.name, Modifier.padding(top = 4.dp, bottom = 5.dp))
+        Text(
+            text = when {
+                onChannelName -> "Press OK to make it a favourite or hide it"
+                programme == null || !programme.isListed -> "Nothing listed for this time"
+                else -> programme.synopsis
+            },
+            color = PaperSoft, fontSize = 12.5.sp, lineHeight = 17.5.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.width(400.dp),
         )
     }
 }
 
+/** The channel's logo, then the times and so on. */
 @Composable
-internal fun TimeLabels(windowStart: Instant, now: Instant) {
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-        val nowAt = windowFraction(now, windowStart)
-        repeat(4) { index ->
-            Text(
-                text = guideTimeFormat.format(windowStart.plusSeconds(index * 1800L)),
-                color = if (index == 0) Paper else Muted,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.align(Alignment.CenterStart).offset(x = maxWidth * (index / 4f) + 8.dp),
-            )
-        }
-        if (nowAt != null) Box(Modifier.align(Alignment.BottomStart).offset(x = maxWidth * nowAt - 4.dp).size(9.dp, 5.dp).clip(RoundedCornerShape(2.dp)).background(Live))
+internal fun ProgrammeLine(channel: GuideChannel, words: List<String>, modifier: Modifier = Modifier) {
+    val logo by rememberRemoteImage(channel.logoUri, maxWidth = 200)
+    Row(modifier.height(26.dp), verticalAlignment = Alignment.CenterVertically) {
+        val picture = logo
+        if (picture != null) Image(picture, channel.name, Modifier.padding(end = 14.dp).height(25.dp).widthIn(max = 74.dp), contentScale = ContentScale.Fit, alignment = Alignment.CenterStart)
+        else Text(channel.name, color = Paper, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.padding(end = 14.dp))
+        words.forEach { Text(it, color = Color(0xFFE3DCEE), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(end = 14.dp)) }
     }
 }
+
+/** One line, in smaller lettering for a longer name. */
+@Composable
+internal fun GuideTitle(title: String, modifier: Modifier = Modifier) {
+    val size = when { title.length <= 22 -> 39f; title.length <= 34 -> 31f; else -> 24f }
+    Text(
+        title, color = Paper, fontSize = size.sp, lineHeight = 44.sp, letterSpacing = (-0.037f * size).sp, fontWeight = FontWeight.Light,
+        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = modifier,
+    )
+}
+
+/** The half hours along the top, and a line up to the time it is now. */
+@Composable
+internal fun TimeLabels(windowStart: Instant, now: Instant) {
+    val nowAt = windowFraction(now, windowStart)
+    BoxWithConstraints(
+        Modifier.fillMaxSize().drawBehind {
+            if (nowAt == null) return@drawBehind
+            val y = size.height - 6.5.dp.toPx()
+            val x = size.width * nowAt
+            drawLine(Violet, Offset(0f, y), Offset(x, y), 1.5.dp.toPx())
+            drawCircle(NowGlow, 7.dp.toPx(), Offset(x, y))
+            drawCircle(Paper, 3.dp.toPx(), Offset(x, y))
+        },
+    ) {
+        repeat(4) { index ->
+            Text(
+                timeOfDay(windowStart.plusSeconds(index * 1800L)), color = Quiet, fontSize = 11.5.sp, lineHeight = 15.sp,
+                modifier = Modifier.offset(x = maxWidth * (index / 4f), y = 3.dp),
+            )
+        }
+    }
+}
+
+private val NowGlow = Color(0x59A98BFF)
 
 /** How far across the grid [time] is, or null when it isn't on screen. */
 private fun windowFraction(time: Instant, windowStart: Instant): Float? =
@@ -632,29 +704,29 @@ private fun ChannelRow(
             visible.forEach { programme -> key(programme.id) {
                 val from = windowFraction(programme.startsAt, windowStart) ?: 0f
                 val to = windowFraction(programme.endsAt, windowStart) ?: 1f
+                val picked = selected && !onChannelName && programme.id == selectedProgrammeId
                 ProgrammeTile(
                     programme = programme,
                     live = programme.isOnAt(now),
-                    gone = if (programme.isOnAt(now)) ((windowFraction(now, windowStart) ?: 0f) - from) / (to - from) else 0f,
                     isFavourite = favouriteShowKeys.isNotEmpty() && remember(programme) { favouriteKeyForGuide(programme.title) } in favouriteShowKeys,
-                    selected = selected && !onChannelName && programme.id == selectedProgrammeId,
-                    highlighted = active && !onChannelName && programme.id == selectedProgrammeId,
+                    selected = picked,
+                    highlighted = picked && active,
                     // Always the true length: a minimum width made short programmes cover the next one.
-                    width = gridWidth * (to - from) - 2.dp,
-                    twoLines = height >= 41.dp,
-                    startsEarlier = programme.startsAt < windowStart,
-                    modifier = Modifier.offset(x = gridWidth * from + 2.dp).pointerInput(programme.id) {
+                    width = gridWidth * (to - from) - (if (to < 1f) 2.dp else 0.dp),
+                    tall = height >= 32.dp,
+                    modifier = Modifier.offset(x = gridWidth * from).pointerInput(programme.id) {
                         detectTapGestures { onPicked(programme) }
                     },
                 )
             } }
-            if (visible.isEmpty()) Box(
-                Modifier.fillMaxSize().padding(start = 2.dp).clip(TileShape)
-                    .background(if (active && !onChannelName) FocusRed else InkRaised.copy(alpha = 0.5f))
-                    .padding(horizontal = 14.dp),
-                contentAlignment = Alignment.CenterStart,
-            ) {
-                Text("Nothing listed", color = if (active) Paper else Muted, fontSize = 12.sp)
+            if (visible.isEmpty()) {
+                val highlighted = active && !onChannelName
+                Box(
+                    Modifier.fillMaxSize().highlight { highlighted }
+                        .drawBehind { val corner = CornerRadius(LookCorner.toPx()); if (highlighted) drawRoundRect(OptionFocused, cornerRadius = corner) else drawRoundRect(LaterFill, cornerRadius = corner) }
+                        .padding(horizontal = 10.dp),
+                    contentAlignment = Alignment.CenterStart,
+                ) { Text("Nothing listed", color = if (highlighted) Paper else PaperMuted, fontSize = 11.5.sp) }
             }
         }
     }
@@ -662,40 +734,44 @@ private fun ChannelRow(
 
 @Composable
 private fun ChannelName(channel: GuideChannel, selected: Boolean, highlighted: Boolean, playing: Boolean) {
-    val logo by rememberRemoteImage(channel.logoUri, maxWidth = 160)
+    val logo by rememberRemoteImage(channel.logoUri, maxWidth = 200)
     Row(
         modifier = Modifier
-            .width(stationWidth)
+            .padding(end = 8.dp)
+            .width(stationWidth - 8.dp)
             .fillMaxHeight()
-            .clip(TileShape)
-            .background(if (highlighted) FocusRed else if (selected) InkRaised else InkQuiet)
-            .drawBehind { if (playing) drawRect(Live, size = Size(4.dp.toPx(), size.height)) }
-            .padding(horizontal = 8.dp, vertical = 4.dp),
+            .highlight { highlighted }
+            .drawBehind {
+                val corner = CornerRadius(LookCorner.toPx())
+                if (highlighted) drawRoundRect(OptionFocused, cornerRadius = corner)
+                else drawRoundRect(if (selected) ChannelFillSelected else ChannelFill, cornerRadius = corner)
+                if (selected && !highlighted || playing) drawRoundRect(if (playing) Paper else Violet, size = Size(2.dp.toPx(), size.height), cornerRadius = CornerRadius(1.dp.toPx()))
+            }
+            .padding(start = 12.dp, end = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             text = channel.number.toString(),
-            color = if (highlighted) Paper else Signal,
+            color = if (selected) Paper else Color(0xFFCFC7DC),
             // Longer numbers would wrap at full size: 402, or TiviMate's 2000 and up.
-            fontSize = when { channel.number > 999 -> 13.sp; channel.number > 99 -> 15.sp; else -> 18.sp },
-            fontWeight = FontWeight.Black,
+            fontSize = when { channel.number > 999 -> 12.sp; channel.number > 99 -> 13.sp; else -> 15.sp },
+            fontWeight = FontWeight.Light,
             maxLines = 1,
             softWrap = false,
-            modifier = Modifier.width(35.dp),
+            modifier = Modifier.width(29.dp),
         )
-        Box(Modifier.width(56.dp).fillMaxHeight().padding(horizontal = 3.dp, vertical = 3.dp), contentAlignment = Alignment.Center) {
-            logo?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit) }
-        }
-        Text(
+        val picture = logo
+        if (picture != null) Box(Modifier.width(54.dp).fillMaxHeight().padding(vertical = 4.dp), contentAlignment = Alignment.Center) {
+            Image(picture, channel.name, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+        } else Text(
             text = channel.name,
             color = Paper,
             // Smaller for a long name, or one long word that would be split in two.
-            fontSize = if (channel.name.length > 18 || channel.name.split(' ').any { it.length > 9 }) 11.sp else 13.sp,
-            lineHeight = 14.sp,
-            fontWeight = FontWeight.Bold,
+            fontSize = if (channel.name.length > 18 || channel.name.split(' ').any { it.length > 10 }) 10.sp else 12.sp,
+            lineHeight = 12.5.sp,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f).padding(start = 9.dp),
+            modifier = Modifier.weight(1f),
         )
     }
 }
@@ -704,161 +780,82 @@ private fun ChannelName(channel: GuideChannel, selected: Boolean, highlighted: B
 private fun ProgrammeTile(
     programme: Programme,
     live: Boolean,
-    /** How much of the part on screen has already been shown, from 0 to 1. */
-    gone: Float,
     isFavourite: Boolean,
     selected: Boolean,
     highlighted: Boolean,
     width: Dp,
-    twoLines: Boolean,
-    startsEarlier: Boolean,
+    tall: Boolean,
     modifier: Modifier,
 ) {
+    val narrow = width < 60.dp
+    val room = width - (if (narrow) 9.dp else 18.dp) - (if (isFavourite) 11.dp else 0.dp)
+    // Near enough to tell whether a name fits without having to measure every one.
+    val fits = 6.2.dp * programme.title.length <= room
+    val longestWord = remember(programme.title) { programme.title.split(' ', '-').maxOf { it.length } }
+    // Over two lines rather than cut short, unless that would split a word such as "Midsomer".
+    val twoLines = tall && !fits && width < 110.dp && (if (narrow) 5.4.dp else 6.dp) * longestWord <= room
     Column(
         modifier = modifier
+            .zIndex(if (highlighted) 1f else 0f)
             .width(width.coerceAtLeast(2.dp))
             .fillMaxHeight()
-            .clip(TileShape)
-            .drawBehind {
-                drawRect(if (highlighted) FocusRed else InkRaised)
-                if (live) {
-                    // The time that has gone is darker, with the line behind the writing, not through it.
-                    drawRect(if (highlighted) FocusGone else InkGone, size = Size(size.width * gone, size.height))
-                    drawRect(Live, topLeft = Offset(size.width * gone - 1.dp.toPx(), 0f), size = Size(2.dp.toPx(), size.height), alpha = 0.35f)
-                }
+            .drawWithContent {
+                // Where the highlight will come back to when it's up in the menu.
+                if (highlighted) drawGlow(Offset.Zero, size)
+                val corner = CornerRadius(LookCorner.toPx())
+                if (highlighted) drawRoundRect(OptionFocused, cornerRadius = corner)
+                else if (live) drawRoundRect(OnNowFill, cornerRadius = corner)
+                else drawRoundRect(LaterFill, cornerRadius = corner)
+                if (!highlighted && size.width > 2 * corner.x) drawRect(
+                    if (live) Color(0x29FFFFFF) else Color(0x14FFFFFF), topLeft = Offset(corner.x, 0f), size = Size(size.width - 2 * corner.x, 0.5.dp.toPx()),
+                )
+                drawContent()
+                if (highlighted) drawOutline(Offset.Zero, size) else if (selected) drawOutline(Offset.Zero, size, Violet)
             }
-            // Where the highlight will come back to when it's up in the menu.
-            .then(if (selected && !highlighted) Modifier.border(2.dp, Signal, TileShape) else Modifier)
-            .padding(start = if (width < 80.dp) 5.dp else 11.dp, end = if (width < 80.dp) 1.dp else 8.dp, top = 2.dp, bottom = 2.dp),
-        verticalArrangement = Arrangement.SpaceBetween,
+            .padding(start = if (narrow) 6.dp else 10.dp, end = if (narrow) 3.dp else 8.dp),
+        verticalArrangement = Arrangement.Center,
     ) {
-        // Too short for readable text: the panel above names it when it's highlighted.
+        // Too short for readable text: the words above name it when it's highlighted.
         if (width < 38.dp) return@Column
-        val narrow = width < 80.dp
-        // Better one line cut short than "Midsome" over "r Murders".
-        val longestWord = remember(programme.title) { programme.title.split(' ', '-').maxOf { it.length } }
-        val splitsWord = (if (narrow) 6.dp else 7.5.dp) * longestWord > width - (if (narrow) 6.dp else 19.dp) - (if (isFavourite) 14.dp else 0.dp)
-        Row {
-            if (isFavourite) {
-                // A red dot, to match the red button, for a show on the Watchlist. White when highlighted, as red on red would disappear.
-                Box(Modifier.padding(top = 3.dp, end = 5.dp).size(9.dp).clip(CircleShape).background(if (highlighted) Paper else RecordDotRed))
-            }
+        Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                text = if (startsEarlier && !live && width > 110.dp) "‹ ${programme.title}" else programme.title,
-                color = Paper,
-                fontSize = if (narrow) 10.sp else 12.5.sp,
-                lineHeight = if (narrow) 11.sp else 13.sp,
+                text = programme.title,
+                color = if (live || highlighted) Paper else LaterText,
+                fontSize = if (narrow) 10.sp else if (twoLines) 11.sp else 12.sp,
+                lineHeight = if (narrow) 12.sp else if (twoLines) 13.5.sp else 14.sp,
                 // The same weight highlighted or not, so moving only repaints and never lays text out again.
-                fontWeight = FontWeight.SemiBold,
-                maxLines = if (twoLines && !splitsWord) 2 else 1,
-                softWrap = !splitsWord,
+                fontWeight = FontWeight.Medium,
+                maxLines = if (twoLines) 2 else 1,
+                softWrap = twoLines,
                 overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
             )
+            // A red dot, to match the red button, for a show on the Watchlist.
+            if (isFavourite) Box(Modifier.padding(start = 6.dp).size(5.dp).clip(CircleShape).background(if (highlighted) Paper else ButtonRed))
         }
-        if (!narrow && programme.hasTimes) Text(
-            text = if (live) "until ${guideTimeFormat.format(programme.endsAt)}" else guideTimeFormat.format(programme.startsAt),
-            color = if (highlighted) Paper else if (live) Live else Muted,
-            fontSize = 9.sp,
-            lineHeight = 10.sp,
-            fontWeight = FontWeight.Bold,
+        if (tall && !twoLines && programme.hasTimes) Text(
+            text = if (room >= 74.dp) "${timeOfDay(programme.startsAt)} to ${timeOfDay(programme.endsAt)}" else timeOfDay(programme.startsAt),
+            color = if (highlighted) Color(0xFFEFE8FF) else PaperMuted,
+            fontSize = 10.sp,
+            lineHeight = 13.sp,
             maxLines = 1,
+            softWrap = false,
+            modifier = Modifier.padding(top = 1.dp),
         )
     }
-}
-
-@Composable
-private fun GuideButton(text: String, onClick: () -> Unit) {
-    var focused by remember { mutableStateOf(false) }
-    Text(
-        text = text,
-        color = if (focused) Paper else Signal,
-        fontWeight = FontWeight.Black,
-        fontSize = 10.sp,
-        letterSpacing = 0.5.sp,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-        modifier = Modifier
-            .widthIn(max = 100.dp)
-            .clip(TileShape)
-            .background(if (focused) FocusRed else InkQuiet)
-            .onFocusChanged { focused = it.isFocused }
-            .clickable(onClick = onClick)
-            .focusable()
-            .padding(horizontal = 11.dp, vertical = 8.dp),
-    )
-}
-
-@Composable
-private fun RefreshButton(refreshing: Boolean, onClick: () -> Unit) {
-    var focused by remember { mutableStateOf(false) }
-    Icon(
-        Icons.Filled.Refresh,
-        contentDescription = if (refreshing) "Updating the TV guide" else "Update the TV guide",
-        tint = if (focused) Paper else if (refreshing) Live else Signal,
-        modifier = Modifier
-            .clip(TileShape)
-            .background(if (focused) FocusRed else InkQuiet)
-            .onFocusChanged { focused = it.isFocused }
-            .clickable(onClick = onClick)
-            .focusable()
-            .padding(6.dp)
-            .size(16.dp),
-    )
-}
-
-private val ScreenBackgroundDark = Brush.verticalGradient(listOf(Color(0xFF21162E), Color(0xFF2B1D37), Color(0xFF21162E)))
-private val PanelBackground = Brush.horizontalGradient(listOf(Color(0xFF463052), Color(0xFF32223F)))
-private val ArtworkFade = Brush.horizontalGradient(0f to Color(0xFF38274A), 0.4f to Color(0x6638274A), 1f to Color.Transparent)
-
-private fun actionLabel(channel: GuideChannel?, programme: Programme?, now: Instant): String = when (val target = channel?.playback) {
-    is PlaybackTarget.ProviderHandoff -> when {
-        programme == null -> ""
-        programme.opensDetailsAt(now) -> "MORE INFO  ›"
-        programme.contentUri != null -> "OPEN EPISODE  ›"
-        target.channelUri != null -> "WATCH LIVE  ›"
-        target.terrestrialLcn != null -> "WATCH LIVE  ›"
-        else -> "OPEN ${target.provider.displayName.uppercase()}  ›"
-    }
-    is PlaybackTarget.PublishedChannel -> "WATCH IN ${target.appLabel.uppercase()}  ›"
-    is PlaybackTarget.Unavailable -> "UNAVAILABLE"
-    null -> ""
 }
 
 /** Stand-in entries, such as TiviMate's, span days, so their start and end mean nothing. */
 internal val Programme.hasTimes: Boolean
     get() = isListed && Duration.between(startsAt, endsAt) < Duration.ofHours(24)
 
-private val GuideFilter.compactLabel: String
-    get() = when (this) {
-        GuideFilter.ALL -> "ALL"
-        GuideFilter.FAVOURITES -> "FAV"
-        GuideFilter.FREEVIEW -> "TV"
-        GuideFilter.FAST -> "PLUTO TV"
-        GuideFilter.TIVIMATE -> "TIVI"
-        GuideFilter.ENTERTAINMENT -> "ENT"
-        GuideFilter.MOVIES -> "FILMS"
-        GuideFilter.SPORT -> "SPORT"
-        GuideFilter.KIDS -> "KIDS"
-        GuideFilter.NEWS -> "NEWS"
-        GuideFilter.DOCUMENTARY -> "DOCS"
-    }
-
-private val GuideSettings.headerFilterLabel: String
+/** "Films", "Channels on NOW" or "Films on NOW", over the channel names. */
+private val GuideSettings.filterName: String
     get() {
-        val category = filter.compactLabel.takeUnless { filter == GuideFilter.ALL }
-        val provider = providerFilter?.let {
-            when (it.name) {
-                "BBC_IPLAYER" -> "BBC"
-                "ITVX" -> "ITVX"
-                "CHANNEL_4" -> "C4"
-                "FIVE" -> "5"
-                "U" -> "U"
-                "NOW" -> "NOW"
-                "DISCOVERY_PLUS" -> "D+"
-                "HBO_MAX" -> "HBO"
-                "PLUTO_TV" -> "PLUTO"
-                else -> "APP"
-            }
+        val app = providerFilter?.let { id -> (ProviderRegistry.all + ProviderRegistry.freeview).firstOrNull { it.id == id }?.displayName }
+        return when {
+            app == null -> filter.label
+            filter == GuideFilter.ALL -> "On $app"
+            else -> "${filter.label} on $app"
         }
-        return listOfNotNull(category, provider).joinToString("/").ifBlank { "FILTER" }
     }

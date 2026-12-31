@@ -18,7 +18,15 @@ data class TvPublishedProgramme(
     val live: Boolean = false,
     val startsAtMillis: Long? = null,
     val endsAtMillis: Long? = null,
-)
+    /** How far in the viewer got, and how long it is, for something half watched. */
+    val watchedMillis: Long? = null,
+    val lengthMillis: Long? = null,
+) {
+    val progress: Float?
+        get() = if (watchedMillis != null && lengthMillis != null) (watchedMillis / lengthMillis.toFloat()).coerceIn(0f, 1f) else null
+    val minutesLeft: Int?
+        get() = if (watchedMillis != null && lengthMillis != null) ((lengthMillis - watchedMillis) / 60_000).toInt().takeIf { it > 0 } else null
+}
 
 data class TvPublishedRecommendations(
     val preview: List<TvPublishedProgramme> = emptyList(),
@@ -60,6 +68,8 @@ class TvPublishedRecommendationsRepository(private val context: Context) {
                             live = cursor.value("live") == "1",
                             startsAtMillis = cursor.value("start_time_utc_millis")?.toLongOrNull()?.takeIf { it > 0 },
                             endsAtMillis = cursor.value("end_time_utc_millis")?.toLongOrNull()?.takeIf { it > 0 },
+                            watchedMillis = cursor.value("last_playback_position_millis")?.toLongOrNull()?.takeIf { it > 0 },
+                            lengthMillis = cursor.value("duration_millis")?.toLongOrNull()?.takeIf { it > 0 },
                         ),
                     )
                 }

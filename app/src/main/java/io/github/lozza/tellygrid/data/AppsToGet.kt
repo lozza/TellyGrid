@@ -38,6 +38,28 @@ val knownTvPackages: Set<String> = appsToGet.map { it.packageName }.toSet() + se
     "com.cbs.ca",
     "ar.tvplayer.tv",
     "com.teamsmart.videomanager.tv",
+    "org.smarttube.beta",
+    "org.smarttube.stable",
+    "com.crunchyroll.crunchyroid",
+    "tv.wuaki.apptv",
+)
+
+/**
+ * Smaller ones that come with the TV. They're something to watch, so What you watch on lists them,
+ * but Home only gets them if someone puts them there.
+ */
+val bundledTvPackages: Set<String> = setOf(
+    "uk.co.freeview.stv",
+    "uk.co.freeview.sony_kids_vod",
+    "uk.co.freeview.amc_horror",
+    "uk.co.freeview.amc_catchup",
+    "com.home.hallmarktv",
+    "com.great.tv.android",
+    "org.droidtv.nettvapp1814", // ARTE
+    "org.droidtv.nettvapp4546", // MEGOGO
+    "org.droidtv.nettvapp5527", // Flix Premiere
+    "org.droidtv.nettvapp5512", // Fishing TV
+    "org.droidtv.nettvapp5326", // Toon Goggles
 )
 
 /**

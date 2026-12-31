@@ -76,7 +76,7 @@ class TvRegionTest {
     @Test
     fun `Home ignores passing focus until the old spot is highlighted again`() {
         val focus = HomeFocus().apply { focused("ON NOW:3"); beginRestore() }
-        focus.focused(HomeFocus.TOP)
+        focus.focused(HomeFocus.FIRST)
         assertEquals("ON NOW:3", focus.key)
         focus.focused("ON NOW:3")
         assertFalse(focus.restoring)

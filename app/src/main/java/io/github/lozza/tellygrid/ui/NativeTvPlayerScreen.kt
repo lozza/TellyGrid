@@ -143,16 +143,26 @@ fun NativeTvPlayerScreen(
             ProgrammeAction.MORE -> showOptions = true
         }
     }
-    if (showOptions && aboutChannel != null) ActionsDialog(
-        title = aboutProgramme?.title ?: aboutChannel.name,
-        label = aboutChannel.name,
-        onDismiss = { showOptions = false },
-    ) {
-        val offered = actions.filter { it != ProgrammeAction.MORE }
-        offered.forEachIndexed { index, action ->
-            DialogButton(action.label.uppercase(), initialFocus = index == 0) { showOptions = false; perform(action) }
+    if (showOptions && aboutChannel != null) {
+        fun choose(action: () -> Unit) {
+            showOptions = false
+            action()
         }
-        DialogButton("CANCEL", initialFocus = offered.isEmpty()) { showOptions = false }
+        val offered = actions.filter { it != ProgrammeAction.MORE }
+        val watchable = guideOpen && aboutChannel.id != guideChannel?.id && aboutProgramme?.startsAt?.isAfter(now) != true
+        OptionsPanel(
+            title = aboutProgramme?.takeIf { it.isListed }?.title ?: aboutChannel.name,
+            onDismiss = { showOptions = false },
+            detail = if (aboutProgramme?.hasTimes == true) "${aboutChannel.name}, ${timeOfDay(aboutProgramme.startsAt)} to ${timeOfDay(aboutProgramme.endsAt)}" else null,
+            picture = aboutProgramme?.imageUri?.let { uri -> { PanelPicture(uri) } },
+        ) {
+            if (watchable) OptionRow("Watch now", { choose { guideOpen = false; onWatchChannel(aboutChannel) } }, initialFocus = true)
+            offered.forEachIndexed { index, action ->
+                OptionRow(action.label, { choose { perform(action) } }, mark = action.colour, initialFocus = !watchable && index == 0)
+            }
+            if (!guideOpen) OptionRow("See the guide", { choose { openGuide() } }, initialFocus = offered.isEmpty())
+            OptionRow("Close", { showOptions = false }, initialFocus = guideOpen && !watchable && offered.isEmpty())
+        }
     }
 
     var typed by remember { mutableStateOf("") }
@@ -312,10 +322,10 @@ fun NativeTvPlayerScreen(
             )
             if (noSignal) {
                 Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("No signal", color = ScreenPaper, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+                    Text("No signal", color = Paper, fontSize = 39.sp, letterSpacing = (-1.4).sp, fontWeight = FontWeight.Light)
                     Text(
                         "Check the aerial cable, or press Up or Down for another channel.",
-                        color = ScreenMuted, fontSize = 16.sp, modifier = Modifier.padding(top = 8.dp),
+                        color = PaperSoft, fontSize = 14.sp, modifier = Modifier.padding(top = 8.dp),
                     )
                 }
             }
@@ -328,8 +338,9 @@ fun NativeTvPlayerScreen(
             hasReminder = { chosen, programme -> reminders.any { it.sameProgramme(GuideReminder.forProgramme(chosen, programme)) } },
             favouriteShowKeys = favouriteShowKeys,
             actions = actions,
+            active = !showOptions,
             modifier = Modifier.align(Alignment.BottomCenter),
-        ) else if (showBanner) ChannelBanner(channel.lcn, guideChannel, now, actions, Modifier.align(Alignment.BottomCenter))
+        ) else if (showBanner) ChannelBanner(channel.lcn, guideChannel, now, Modifier.align(Alignment.BottomCenter))
         if (typed.isNotEmpty()) TypedNumber(typed, channels, Modifier.align(Alignment.Center))
     }
 }

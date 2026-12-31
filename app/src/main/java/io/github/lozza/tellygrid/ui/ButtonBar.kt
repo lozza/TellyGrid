@@ -29,11 +29,11 @@ private val ProgrammeAction.keyCode: Int
         ProgrammeAction.MORE -> KeyEvent.KEYCODE_PROG_BLUE
     }
 
-private val ProgrammeAction.colour: Color
+internal val ProgrammeAction.colour: Color
     get() = when (this) {
-        ProgrammeAction.ADD_TO_WATCHLIST, ProgrammeAction.REMOVE_FROM_WATCHLIST -> Color(0xFFE8173A)
-        ProgrammeAction.REMIND, ProgrammeAction.CANCEL_REMINDER -> Color(0xFF22A05A)
-        ProgrammeAction.MORE -> Color(0xFF3D7BFF)
+        ProgrammeAction.ADD_TO_WATCHLIST, ProgrammeAction.REMOVE_FROM_WATCHLIST -> ButtonRed
+        ProgrammeAction.REMIND, ProgrammeAction.CANCEL_REMINDER -> ButtonGreen
+        ProgrammeAction.MORE -> ButtonBlue
     }
 
 /** The action a coloured button stands for here, or null when it has nothing to do. */
@@ -42,21 +42,11 @@ internal fun List<ProgrammeAction>.forKey(keyCode: Int): ProgrammeAction? = firs
 internal fun isColouredButton(keyCode: Int): Boolean =
     keyCode in KeyEvent.KEYCODE_PROG_RED..KeyEvent.KEYCODE_PROG_BLUE
 
-/** Which coloured button does what, along the bottom of the Guide and live TV. */
+/** Which coloured button does what, along the bottom of the Guide and live TV, and what OK does. */
 @Composable
-internal fun ButtonBar(actions: List<ProgrammeAction>, modifier: Modifier = Modifier) {
+internal fun ButtonBar(actions: List<ProgrammeAction>, ok: String?, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     // A button given another job in Settings never gets here, so it shouldn't be promised.
     val taken = remember { RemoteButtonStore.all(context).keys }
-    Row(modifier, horizontalArrangement = Arrangement.spacedBy(22.dp), verticalAlignment = Alignment.CenterVertically) {
-        actions.forEach { action ->
-            if (action.keyCode !in taken) Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(18.dp, 9.dp).clip(RoundedCornerShape(3.dp)).background(action.colour))
-                Text(
-                    action.label, color = ScreenPaper, fontSize = 11.sp, lineHeight = 13.sp, fontWeight = FontWeight.Bold,
-                    maxLines = 1, modifier = Modifier.padding(start = 7.dp),
-                )
-            }
-        }
-    }
+    KeyBar(modifier, ok) { actions.forEach { if (it.keyCode !in taken) KeyHint(it.colour, it.short) } }
 }
