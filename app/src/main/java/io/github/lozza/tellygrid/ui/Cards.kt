@@ -1,5 +1,14 @@
 package io.github.lozza.tellygrid.ui
 
+import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
+import kotlin.math.abs
 import kotlinx.coroutines.delay
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.LaunchedEffect
@@ -92,6 +101,22 @@ private class WholeCards(private val spare: Float) : BringIntoViewSpec {
 }
 
 /**
+ * How far along its row the highlighted card is. Up and Down go by this, as a row that has only just
+ * come up the page isn't in place yet, and pressing quickly used to land on whichever card was last.
+ */
+internal class RowColumn { var x: () -> Int = { 0 } }
+
+internal val LocalRowColumn = staticCompositionLocalOf<RowColumn?> { null }
+
+private fun nearestCard(state: LazyListState, x: Int): Any? = state.layoutInfo.visibleItemsInfo.minByOrNull { abs(it.offset - x) }?.key
+
+/** Up or Down into this row goes to [card], if there is one to go to. */
+@OptIn(ExperimentalComposeUiApi::class)
+private fun Modifier.entersInColumn(card: () -> FocusRequester?): Modifier = focusProperties {
+    enter = { direction -> if (direction == FocusDirection.Down || direction == FocusDirection.Up) card() ?: FocusRequester.Default else FocusRequester.Default }
+}.focusGroup()
+
+/**
  * A row of cards, five across. The glow is drawn by the row rather than the card, or it would be cut
  * off at the row's ends. [card] is given the modifier for the thing that is highlighted.
  */
@@ -107,11 +132,13 @@ internal fun <T> CardRow(
 ) {
     val state = rememberLazyListState()
     var focusedIndex by remember { mutableIntStateOf(-1) }
+    val column = LocalRowColumn.current
+    val cards = remember { mutableMapOf<Any, FocusRequester>() }
     val density = androidx.compose.ui.platform.LocalDensity.current
     val spec = remember(density) { WholeCards(with(density) { RowSpare.toPx() }) }
     val outerSpec = LocalBringIntoViewSpec.current
     Box(
-        modifier.fillMaxWidth().drawBehind {
+        modifier.fillMaxWidth().entersInColumn { column?.let { nearestCard(state, it.x())?.let { card -> cards[card] } } }.drawBehind {
             val shown = state.layoutInfo.visibleItemsInfo.firstOrNull { it.index == focusedIndex } ?: return@drawBehind
             drawGlow(Offset(Edge.toPx() + shown.offset, 0f), Size(shown.size.toFloat(), glowHeight.toPx()))
         },
@@ -125,9 +152,11 @@ internal fun <T> CardRow(
             ) {
                 itemsIndexed(items, key = { _, item -> key(item) }) { index, item ->
                     CompositionLocalProvider(LocalBringIntoViewSpec provides outerSpec) {
-                        card(index, item, (if (index == 0) Modifier.leftOpensMenu() else Modifier).onFocusChanged {
+                        card(index, item, (if (index == 0) Modifier.leftOpensMenu() else Modifier).focusRequester(cards.getOrPut(key(item)) { FocusRequester() }).onFocusChanged {
                             if (it.isFocused) {
                                 focusedIndex = index
+                                var x = 0
+                                column?.x = { state.layoutInfo.visibleItemsInfo.firstOrNull { shown -> shown.index == index }?.let { shown -> x = shown.offset }; x }
                                 onFocused?.invoke(item)
                             } else if (focusedIndex == index) focusedIndex = -1
                         })

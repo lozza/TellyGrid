@@ -81,6 +81,10 @@ fun SettingsScreen(
     var fromHelp by rememberSaveable { mutableStateOf(false) }
     // The last problem they tried to fix, which a report starts with.
     var helpTried by rememberSaveable { mutableStateOf<String?>(null) }
+    fun backToHelp() {
+        fromHelp = false
+        page = SettingsPage.HELP
+    }
     val helpFocus = remember { RowFocus("The TV guide is empty") }
     fun back() {
         page = if (fromHelp) SettingsPage.HELP else null
@@ -110,7 +114,7 @@ fun SettingsScreen(
             onFix = { fix, problem ->
                 helpTried = problem
                 fun show(next: SettingsPage) { fromHelp = true; page = next }
-                fun showRow(row: String) { rowFocus.returnTo(row); page = null }
+                fun showRow(row: String) { rowFocus.returnTo(row); fromHelp = true; page = null }
                 when (fix) {
                     HelpFix.UPDATE_GUIDE -> onRefresh()
                     HelpFix.CHANNELS -> show(SettingsPage.CHANNELS)
@@ -137,6 +141,8 @@ fun SettingsScreen(
         )
     }
 
+    // Sent to one of the rows here from Get help.
+    BackHandler(enabled = fromHelp, onBack = ::backToHelp)
     if (choosingHome) OptionsPanel("What should Home open?", { choosingHome = false }) {
         val here = remoteAllowed && homeOpensTellyGrid
         OptionRow("TellyGrid", { choosingHome = false; onHomeOpensTellyGrid(true) }, ticked = here, initialFocus = here)
@@ -150,6 +156,7 @@ fun SettingsScreen(
     }
 
     fun open(row: String, next: SettingsPage) {
+        fromHelp = false
         rowFocus.returnTo(row)
         page = next
     }

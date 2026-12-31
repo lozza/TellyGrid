@@ -327,7 +327,7 @@ fun LauncherHomeScreen(
         }
     }
 
-    CompositionLocalProvider(LocalHomeFocus provides focus) {
+    CompositionLocalProvider(LocalHomeFocus provides focus, LocalRowColumn provides remember { RowColumn() }) {
     Box(
         Modifier.fillMaxSize()
             .background(when (style) { HomeStyle.CHANNELS_AND_APPS -> PageBackground; HomeStyle.APPS_BASICS -> BasicsBackground; else -> PageBackground })
