@@ -66,7 +66,7 @@ private enum class HelpTopic(val title: String, val answer: String, val ok: Stri
 
 /** Settings > Get help: common problems and how to fix them, then where to ask. */
 @Composable
-internal fun HelpScreen(rowFocus: RowFocus, updatingGuide: Boolean, onFix: (HelpFix) -> Unit, onOpenPage: (TopPage) -> Unit, onBack: () -> Unit) {
+internal fun HelpScreen(rowFocus: RowFocus, updatingGuide: Boolean, tried: String?, onFix: (HelpFix, String) -> Unit, onOpenPage: (TopPage) -> Unit, onBack: () -> Unit) {
     BackHandler(onBack = onBack)
     var shown by rememberSaveable { mutableStateOf(HelpTopic.EMPTY_GUIDE) }
     SubPage("Get help", "Things that can go wrong, and where to ask if you're stuck.", onOpenPage) {
@@ -75,22 +75,22 @@ internal fun HelpScreen(rowFocus: RowFocus, updatingGuide: Boolean, onFix: (Help
                 HelpTopic.entries.forEach { topic ->
                     if (topic == HelpTopic.ASK) SettingsSection("Still stuck?")
                     SettingsRow(
-                        topic.title, null, onClick = { topic.fix?.let { rowFocus.returnTo(topic.title); onFix(it) } },
+                        topic.title, null, onClick = { topic.fix?.let { rowFocus.returnTo(topic.title); onFix(it, topic.title) } },
                         modifier = Modifier.onFocusChanged { if (it.hasFocus) shown = topic }, rowFocus = rowFocus, height = 40.dp,
                     )
                 }
             },
-            right = { Answer(shown, if (updatingGuide && shown.fix == HelpFix.UPDATE_GUIDE) "Updating…" else shown.ok) },
+            right = { Answer(shown, if (updatingGuide && shown.fix == HelpFix.UPDATE_GUIDE) "Updating…" else shown.ok, tried) },
         )
     }
 }
 
 @Composable
-private fun Answer(topic: HelpTopic, next: String?) {
-    val link = remember(topic) {
+private fun Answer(topic: HelpTopic, next: String?, tried: String?) {
+    val link = remember(topic, tried) {
         when (topic) {
             HelpTopic.ASK -> HelpLinks.REDDIT
-            HelpTopic.REPORT -> HelpLinks.report(tvName(), Build.VERSION.RELEASE, AppUpdater.installedVersion)
+            HelpTopic.REPORT -> HelpLinks.report(tvName(), Build.VERSION.RELEASE, AppUpdater.installedVersion, tried)
             HelpTopic.PRIVACY -> HelpLinks.PRIVACY
             else -> null
         }
@@ -99,6 +99,7 @@ private fun Answer(topic: HelpTopic, next: String?) {
         Text(topic.title, color = Paper, fontSize = 19.sp, lineHeight = 24.sp, letterSpacing = (-0.5).sp, fontWeight = FontWeight.Light)
         Text(topic.answer, color = Color(0xFFE3DCEE), fontSize = 13.sp, lineHeight = 19.sp, modifier = Modifier.padding(top = 9.dp))
         next?.let { Text(it, color = VioletSoft, fontSize = 13.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 14.dp)) }
+        if (topic.fix != null) Text("Still not working? Report it below.", color = PaperSoft, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
         if (link != null) Code(link, topic.title, Modifier.padding(top = 18.dp))
     }
 }

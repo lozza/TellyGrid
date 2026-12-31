@@ -13,7 +13,8 @@ import org.junit.Test
 class HelpLinksTest {
     @Test
     fun `a problem report has the TV's details and reads back from its code`() {
-        val link = HelpLinks.report("Philips 2021/22 Philips UHD Android TV", "11", "0.8.8-alpha.8.8")
+        val link = HelpLinks.report("Philips 2021/22 Philips UHD Android TV", "11", "0.8.8-alpha.8.8", "The Home button stopped working")
+        assertTrue(link.contains("title=The%20Home%20button%20stopped%20working&body="))
         assertTrue(link.contains("TV%3A%20Philips%202021%2F22"))
         val code = QrCode(link)
         val scale = 4

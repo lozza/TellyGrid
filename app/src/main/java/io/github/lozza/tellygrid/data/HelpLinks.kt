@@ -12,9 +12,10 @@ object HelpLinks {
     const val PRIVACY = "https://github.com/lozza/TellyGrid/blob/main/PRIVACY.md"
 
     /** A new report on GitHub with the TV's details already typed in, for whoever scans it to finish and post. */
-    fun report(tv: String, android: String, version: String): String {
+    fun report(tv: String, android: String, version: String, problem: String? = null): String {
+        fun encoded(text: String) = URLEncoder.encode(text, "UTF-8").replace("+", "%20")
         val body = "What happened?\n\n\n\nTV: $tv\nAndroid: $android\nTellyGrid: $version"
-        return "https://github.com/lozza/TellyGrid/issues/new?body=" + URLEncoder.encode(body, "UTF-8").replace("+", "%20")
+        return "https://github.com/lozza/TellyGrid/issues/new?" + (problem?.let { "title=${encoded(it)}&" } ?: "") + "body=${encoded(body)}"
     }
 }
 

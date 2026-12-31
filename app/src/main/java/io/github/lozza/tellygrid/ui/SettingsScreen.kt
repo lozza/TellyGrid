@@ -79,6 +79,8 @@ fun SettingsScreen(
     val context = LocalContext.current
     // A page opened to fix something goes back to Get help, on the same problem.
     var fromHelp by rememberSaveable { mutableStateOf(false) }
+    // The last problem they tried to fix, which a report starts with.
+    var helpTried by rememberSaveable { mutableStateOf<String?>(null) }
     val helpFocus = remember { RowFocus("The TV guide is empty") }
     fun back() {
         page = if (fromHelp) SettingsPage.HELP else null
@@ -104,8 +106,9 @@ fun SettingsScreen(
             onBack = ::back,
         )
         SettingsPage.HELP -> return HelpScreen(
-            helpFocus, refreshing,
-            onFix = { fix ->
+            helpFocus, refreshing, helpTried,
+            onFix = { fix, problem ->
+                helpTried = problem
                 fun show(next: SettingsPage) { fromHelp = true; page = next }
                 fun showRow(row: String) { rowFocus.returnTo(row); page = null }
                 when (fix) {
