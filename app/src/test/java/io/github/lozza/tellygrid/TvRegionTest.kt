@@ -69,8 +69,8 @@ class TvRegionTest {
     fun `no signal is only shown when the tuner reports a lasting problem`() {
         assertNull(noSignalDelayMillis(null))
         assertNull(noSignalDelayMillis(android.media.tv.TvInputManager.VIDEO_UNAVAILABLE_REASON_AUDIO_ONLY))
-        assertEquals(10_000L, noSignalDelayMillis(android.media.tv.TvInputManager.VIDEO_UNAVAILABLE_REASON_WEAK_SIGNAL))
-        assertEquals(10_000L, noSignalDelayMillis(android.media.tv.TvInputManager.VIDEO_UNAVAILABLE_REASON_TUNING))
+        assertEquals(15_000L, noSignalDelayMillis(android.media.tv.TvInputManager.VIDEO_UNAVAILABLE_REASON_WEAK_SIGNAL))
+        assertEquals(15_000L, noSignalDelayMillis(android.media.tv.TvInputManager.VIDEO_UNAVAILABLE_REASON_TUNING))
     }
 
     @Test

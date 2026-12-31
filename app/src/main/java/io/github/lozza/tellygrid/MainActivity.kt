@@ -156,9 +156,14 @@ class MainActivity : ComponentActivity() {
             var aerialListings by remember { mutableStateOf(emptyMap<String, List<Programme>>()) }
             LaunchedEffect(channels, tuner, guideSettings.region) {
                 if (channels.isEmpty() || tuner.channels.isEmpty()) return@LaunchedEffect
-                aerialListings = withContext(Dispatchers.IO) {
-                    val blank = guideSettings.region.applyTo(channels).filter { channel -> channel.programmes.none { it.isListed } }
-                    AerialListings(this@MainActivity).load(matchAerialChannels(blank, tuner.channels).mapValues { it.value.id }, java.time.Instant.now())
+                val blank = guideSettings.region.applyTo(channels).filter { channel -> channel.programmes.none { it.isListed } }
+                val wanted = matchAerialChannels(blank, tuner.channels).mapValues { it.value.id }
+                // Some channels only say what's on now and next, so it's asked again as time goes on.
+                repeatOnLifecycle(Lifecycle.State.STARTED) {
+                    while (true) {
+                        aerialListings = withContext(Dispatchers.IO) { AerialListings(this@MainActivity).load(wanted, java.time.Instant.now()) }
+                        delay(10 * 60_000L)
+                    }
                 }
             }
             val guideChannels = remember(channels, aerialListings) { channels.withAerialListings(aerialListings) }

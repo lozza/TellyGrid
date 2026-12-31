@@ -359,6 +359,6 @@ private val GUIDE_KEYS = setOf(
 /** How long to wait before saying there is no signal, or null when the picture isn't missing. */
 internal fun noSignalDelayMillis(reason: Int?): Long? = when (reason) {
     null, TvInputManager.VIDEO_UNAVAILABLE_REASON_AUDIO_ONLY -> null
-    // Weak signal too: a tuner can say that for several seconds and then find the picture.
-    else -> 10_000L
+    // Weak signal too: a tuner can say that and then find the picture. BBC One HD has taken 10 seconds.
+    else -> 15_000L
 }
