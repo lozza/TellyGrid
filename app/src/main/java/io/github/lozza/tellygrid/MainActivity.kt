@@ -33,39 +33,44 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import io.github.lozza.tellygrid.update.AppUpdater
-import io.github.lozza.tellygrid.data.GUIDE_UP_TO_DATE
-import io.github.lozza.tellygrid.data.GuideChannel
-import io.github.lozza.tellygrid.data.SkyGuideRepository
-import io.github.lozza.tellygrid.data.isGuideRefreshDue
-import io.github.lozza.tellygrid.data.ProviderRegistry
-import io.github.lozza.tellygrid.data.GuideViewModel
-import io.github.lozza.tellygrid.data.TvPublishedRecommendations
+import io.github.lozza.tellygrid.data.AerialListings
+import io.github.lozza.tellygrid.data.Airing
 import io.github.lozza.tellygrid.data.BbcIplayerCatalogueRepository
 import io.github.lozza.tellygrid.data.BbcIplayerEpisode
+import io.github.lozza.tellygrid.data.GUIDE_UP_TO_DATE
+import io.github.lozza.tellygrid.data.GuideChannel
+import io.github.lozza.tellygrid.data.GuideViewModel
+import io.github.lozza.tellygrid.data.Programme
 import io.github.lozza.tellygrid.data.ProviderId
+import io.github.lozza.tellygrid.data.ProviderRegistry
+import io.github.lozza.tellygrid.data.SkyGuideRepository
+import io.github.lozza.tellygrid.data.TvPublishedRecommendations
 import io.github.lozza.tellygrid.data.TvPublishedRecommendationsRepository
+import io.github.lozza.tellygrid.data.filmsOnNow
+import io.github.lozza.tellygrid.data.isGuideRefreshDue
+import io.github.lozza.tellygrid.data.isListed
+import io.github.lozza.tellygrid.data.isOnAt
+import io.github.lozza.tellygrid.data.withAerialListings
 import io.github.lozza.tellygrid.playback.AppHandoffLauncher
 import io.github.lozza.tellygrid.playback.ButtonDestination
-import io.github.lozza.tellygrid.ui.RemoteNavigation
 import io.github.lozza.tellygrid.playback.HomeButton
 import io.github.lozza.tellygrid.playback.HomeOverrideAccessibilityService
 import io.github.lozza.tellygrid.playback.NativeTvChannelLauncher
 import io.github.lozza.tellygrid.playback.ReminderScheduler
-import io.github.lozza.tellygrid.playback.TvAppDiscovery
 import io.github.lozza.tellygrid.playback.Tuner
+import io.github.lozza.tellygrid.playback.TvAppDiscovery
 import io.github.lozza.tellygrid.playback.TvApps
+import io.github.lozza.tellygrid.playback.matchAerialChannels
 import io.github.lozza.tellygrid.ui.AppIcons
-import io.github.lozza.tellygrid.ui.WatchingSetupScreen
-import io.github.lozza.tellygrid.ui.WelcomeScreen
-import io.github.lozza.tellygrid.ui.UnifiedGuideApp
 import io.github.lozza.tellygrid.ui.HomeOverrideSetupScreen
 import io.github.lozza.tellygrid.ui.HomeStyleSetupScreen
+import io.github.lozza.tellygrid.ui.RemoteNavigation
 import io.github.lozza.tellygrid.ui.RemoteSetup
 import io.github.lozza.tellygrid.ui.TopPage
-import io.github.lozza.tellygrid.data.Airing
-import io.github.lozza.tellygrid.data.filmsOnNow
-import io.github.lozza.tellygrid.data.isOnAt
+import io.github.lozza.tellygrid.ui.UnifiedGuideApp
+import io.github.lozza.tellygrid.ui.WatchingSetupScreen
+import io.github.lozza.tellygrid.ui.WelcomeScreen
+import io.github.lozza.tellygrid.update.AppUpdater
 
 private const val TV_LISTINGS_PERMISSION = "android.permission.READ_TV_LISTINGS"
 
@@ -147,6 +152,16 @@ class MainActivity : ComponentActivity() {
             LaunchedEffect(recommendationsRefresh.value, tvListingsAllowed) {
                 tuner = withContext(Dispatchers.IO) { nativeTv.tuner() }
             }
+            // Channels with nothing in the downloaded guide get the TV's own listings, where it shares them.
+            var aerialListings by remember { mutableStateOf(emptyMap<String, List<Programme>>()) }
+            LaunchedEffect(channels, tuner, guideSettings.region) {
+                if (channels.isEmpty() || tuner.channels.isEmpty()) return@LaunchedEffect
+                aerialListings = withContext(Dispatchers.IO) {
+                    val blank = guideSettings.region.applyTo(channels).filter { channel -> channel.programmes.none { it.isListed } }
+                    AerialListings(this@MainActivity).load(matchAerialChannels(blank, tuner.channels).mapValues { it.value.id }, java.time.Instant.now())
+                }
+            }
+            val guideChannels = remember(channels, aerialListings) { channels.withAerialListings(aerialListings) }
             // Where first setup has got to: where you live, what you watch, then how Home looks.
             var setupStep by rememberSaveable { mutableStateOf(0) }
             LaunchedEffect(appsVersion) {
@@ -289,7 +304,7 @@ class MainActivity : ComponentActivity() {
                 )
             } else saved.SaveableStateProvider("app") {
                 UnifiedGuideApp(
-                    allChannels = channels,
+                    allChannels = guideChannels,
                     guideStatus = guideStatus,
                     guideRefreshing = guideRefreshing,
                     onRefreshGuide = {

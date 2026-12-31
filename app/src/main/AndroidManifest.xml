@@ -71,6 +71,8 @@
         <package android:name="com.wbd.stream" />
         <package android:name="uk.co.freeview.uktv" />
         <package android:name="tv.pluto.android" />
+        <!-- Philips keeps its aerial channels and listings here. -->
+        <provider android:authorities="org.droidtv.epgdvb" />
     </queries>
 
     <application
