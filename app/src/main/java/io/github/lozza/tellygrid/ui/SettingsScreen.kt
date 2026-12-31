@@ -30,7 +30,7 @@ import io.github.lozza.tellygrid.playback.InstalledTvApp
 import io.github.lozza.tellygrid.playback.RemoteButtonStore
 import io.github.lozza.tellygrid.update.AppUpdater
 
-private enum class SettingsPage { HOME_SCREEN, UPDATES, REMOTE_BUTTONS, WATCHING, CHANNELS }
+private enum class SettingsPage { HOME_SCREEN, UPDATES, REMOTE_BUTTONS, WATCHING, CHANNELS, HELP }
 
 /** Settings, two columns of what can be changed, each saying what it's set to now. */
 @Composable
@@ -77,7 +77,13 @@ fun SettingsScreen(
     val scroll = rememberScrollState()
     val rowFocus = remember { RowFocus("Android TV settings") }
     val context = LocalContext.current
-    fun back() { page = null }
+    // A page opened to fix something goes back to Get help, on the same problem.
+    var fromHelp by rememberSaveable { mutableStateOf(false) }
+    val helpFocus = remember { RowFocus("The TV guide is empty") }
+    fun back() {
+        page = if (fromHelp) SettingsPage.HELP else null
+        fromHelp = false
+    }
 
     when (page) {
         SettingsPage.HOME_SCREEN -> return HomeStyleSettings(guideSettings.homeStyle, onHomeStyleChanged, onOpenPage, ::back)
@@ -96,6 +102,21 @@ fun SettingsScreen(
             onRestoreHiddenChannels = onRestoreHiddenChannels,
             onOpenPage = onOpenPage,
             onBack = ::back,
+        )
+        SettingsPage.HELP -> return HelpScreen(
+            helpFocus, refreshing,
+            onFix = { fix ->
+                fun show(next: SettingsPage) { fromHelp = true; page = next }
+                fun showRow(row: String) { rowFocus.returnTo(row); page = null }
+                when (fix) {
+                    HelpFix.UPDATE_GUIDE -> onRefresh()
+                    HelpFix.CHANNELS -> show(SettingsPage.CHANNELS)
+                    HelpFix.WATCHING -> show(SettingsPage.WATCHING)
+                    HelpFix.OPENS_WITH -> showRow(providers.first().channelsName)
+                    HelpFix.HOME_BUTTON -> showRow("Home button")
+                }
+            },
+            onOpenPage, ::back,
         )
         null -> Unit
     }
@@ -136,10 +157,11 @@ fun SettingsScreen(
                     SettingsColumn {
                         SettingsSection("Your TV")
                         SettingsRow("Android TV settings", "Wi-Fi, picture, sound and the rest", onClick = onOpenAndroidSettings, rowFocus = rowFocus)
+                        SettingsRow("Get help", "Fix a problem, or ask someone", onClick = { open("Get help", SettingsPage.HELP) }, rowFocus = rowFocus)
                         SettingsRow("App updates", appUpdateRowDetail(), AppUpdater.installedVersion.substringBefore("-"), { open("App updates", SettingsPage.UPDATES) }, rowFocus = rowFocus)
                         SettingsRow("Home screen", "How it looks", guideSettings.homeStyle.label, { open("Home screen", SettingsPage.HOME_SCREEN) }, rowFocus = rowFocus)
                         SettingsSection("Your remote")
-                        SettingsRow("Home button", "What it opens", if (remoteAllowed && homeOpensTellyGrid) "TellyGrid" else "Your TV's home screen", { choosingHome = true })
+                        SettingsRow("Home button", "What it opens", if (remoteAllowed && homeOpensTellyGrid) "TellyGrid" else "Your TV's home screen", { choosingHome = true }, rowFocus = rowFocus)
                         val set = RemoteButtonStore.all(context).size
                         SettingsRow("Remote buttons", "Pick what other buttons open", if (set > 0) "$set set" else null, { open("Remote buttons", SettingsPage.REMOTE_BUTTONS) }, rowFocus = rowFocus)
                         SettingsRow("TV's home app", "If your TV lets you choose one", onClick = onOpenHomeSettings)

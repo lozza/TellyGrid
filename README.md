@@ -42,6 +42,8 @@ adb shell appops set io.github.lozza.tellygrid ACCESS_RESTRICTED_SETTINGS allow
 
 - **Plex artwork:** A Google TV Streamer user reports green tiles in place of Plex thumbnails. [Plex report](https://github.com/lozza/TellyGrid/issues/20)
 
+There's help for common problems in **Settings → Get help**, and codes to scan if you'd rather ask someone. What TellyGrid does and doesn't collect is in [Privacy](PRIVACY.md).
+
 If you find a problem, include your TV or box model, Android version and TellyGrid version. [Report an issue](https://github.com/lozza/TellyGrid/issues)
 
 ## Build it yourself
