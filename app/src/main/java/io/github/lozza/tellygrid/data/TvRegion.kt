@@ -32,3 +32,15 @@ fun tunerChannelsFrom(channels: List<GuideChannel>, current: GuideChannel, step:
 
 val GuideChannel.freeviewNumber: Int?
     get() = (playback as? PlaybackTarget.ProviderHandoff)?.terrestrialLcn
+
+/** The number Freeview has the HD version on, for the few that have one. */
+val GuideChannel.hdNumber: Int?
+    get() = HD_NUMBERS[freeviewNumber]
+
+/** By the ordinary number. 7 is Channel 4 in Wales and 24 is BBC Four in Scotland. */
+private val HD_NUMBERS = mapOf(
+    1 to 101, 2 to 102, 3 to 103, 4 to 104, 5 to 105, 9 to 106, 23 to 107, 24 to 108, 7 to 110, 201 to 203, 202 to 204,
+)
+
+/** Whether [number] typed on the remote means this channel. We list a channel once, so its HD number counts too. */
+fun GuideChannel.isOnNumber(number: Int): Boolean = this.number == number || hdNumber == number

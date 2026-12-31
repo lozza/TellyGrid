@@ -84,7 +84,7 @@ fun programmeNear(programmes: List<Programme>, at: Instant, windowStart: Instant
 
 /** The channel for a number typed on the remote, or the next one up if there isn't one. */
 fun channelIndexForNumber(channels: List<GuideChannel>, number: Int): Int? {
-    channels.indexOfFirst { it.number == number }.takeIf { it >= 0 }?.let { return it }
+    channels.indexOfFirst { it.isOnNumber(number) }.takeIf { it >= 0 }?.let { return it }
     return channels.withIndex().filter { it.value.number > number }.minByOrNull { it.value.number }?.index
         ?: channels.lastIndex.takeIf { it >= 0 }
 }

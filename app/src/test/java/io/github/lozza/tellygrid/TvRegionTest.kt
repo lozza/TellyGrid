@@ -4,6 +4,7 @@ import io.github.lozza.tellygrid.data.ChannelCatalog
 import io.github.lozza.tellygrid.data.GuideChannel
 import io.github.lozza.tellygrid.data.PlaybackTarget
 import io.github.lozza.tellygrid.data.TvRegion
+import io.github.lozza.tellygrid.data.channelIndexForNumber
 import io.github.lozza.tellygrid.data.freeviewNumber
 import io.github.lozza.tellygrid.data.tunerChannelsFrom
 import io.github.lozza.tellygrid.ui.HomeFocus
@@ -35,6 +36,24 @@ class TvRegionTest {
             val numbers = region.applyTo(channels).mapNotNull { it.freeviewNumber }
             assertEquals(region.label, numbers.size, numbers.toSet().size)
         }
+    }
+
+    @Test
+    fun `nothing else is on a number Freeview uses`() {
+        assertEquals(channels.size, channels.map { it.number }.toSet().size)
+        assertTrue(channels.filter { it.freeviewNumber == null }.none { it.number in 1..299 })
+    }
+
+    @Test
+    fun `an HD number finds its channel`() {
+        fun typed(number: Int, region: TvRegion = TvRegion.ENGLAND_NI) = region.applyTo(channels).let { it[channelIndexForNumber(it, number)!!].id }
+        assertEquals(
+            listOf("bbc-one", "bbc-two", "itv1", "channel-4", "five", "bbc-four", "bbc-three", "cbbc", "cbeebies"),
+            listOf(101, 102, 103, 104, 105, 106, 107, 203, 204).map { typed(it) },
+        )
+        assertEquals("channel-4", typed(110, TvRegion.WALES))
+        assertEquals("bbc-four", typed(108, TvRegion.SCOTLAND))
+        assertEquals("sky-one", typed(501))
     }
 
     @Test

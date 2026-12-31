@@ -92,6 +92,7 @@ import io.github.lozza.tellygrid.data.favouriteKeyForGuide
 import io.github.lozza.tellygrid.data.guideStripDates
 import io.github.lozza.tellygrid.data.halfHourOf
 import io.github.lozza.tellygrid.data.isListed
+import io.github.lozza.tellygrid.data.isOnNumber
 import io.github.lozza.tellygrid.data.isOnAt
 import io.github.lozza.tellygrid.data.opensDetailsAt
 import io.github.lozza.tellygrid.data.programmeActions
@@ -513,7 +514,7 @@ private fun GridMessage(title: String, detail: String?) {
 
 @Composable
 internal fun TypedNumber(typed: String, channels: List<GuideChannel>, modifier: Modifier) {
-    val match = remember(typed, channels) { typed.toIntOrNull()?.let { number -> channels.firstOrNull { it.number == number } } }
+    val match = remember(typed, channels) { typed.toIntOrNull()?.let { number -> channels.firstOrNull { it.isOnNumber(number) } } }
     Row(
         modifier.clip(LookShape).background(Color(0xF2100B18)).padding(horizontal = 26.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,

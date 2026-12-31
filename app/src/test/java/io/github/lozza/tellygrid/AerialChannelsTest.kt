@@ -32,11 +32,20 @@ class AerialChannelsTest {
         )
         assertEquals(
             mapOf(
-                "itv1" to 3, "bbc-one" to 101, "bbc-two" to 102, "bbc-three" to 107, "more4" to 18, "five-plus-1" to 38, "quest-plus-1" to 70,
+                "itv1" to 103, "bbc-one" to 101, "bbc-two" to 102, "bbc-three" to 107, "more4" to 18, "five-plus-1" to 38, "quest-plus-1" to 70,
                 "u-dave-ja-vu" to 74, "cbbc" to 203, "great-tv" to 795, "talking-pictures" to 821, "quest" to 818, "tlc" to 823, "tlc-plus-1" to 99, "bbc-news" to 231,
             ),
             found,
         )
+    }
+
+    @Test
+    fun `the HD version is used when the TV has both`() {
+        val older = match(1 to "BBC ONE Lon", 101 to "BBC ONE Lon HD", 5 to "5", 105 to "5 HD", 9 to "BBC FOUR", 106 to "BBC FOUR HD", 6 to "ITV2")
+        assertEquals(mapOf("bbc-one" to 101, "five" to 105, "bbc-four" to 106, "itv2" to 6), older)
+        // Newer TVs have it on the ordinary number too, and some areas leave HD out of the name.
+        assertEquals(1, match(1 to "BBC ONE HD", 101 to "BBC ONE HD", 611 to "BBC ONE")["bbc-one"])
+        assertEquals(101, match(1 to "BBC ONE", 101 to "BBC ONE")["bbc-one"])
     }
 
     @Test

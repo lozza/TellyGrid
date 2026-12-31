@@ -2,6 +2,7 @@ package io.github.lozza.tellygrid.playback
 
 import io.github.lozza.tellygrid.data.GuideChannel
 import io.github.lozza.tellygrid.data.freeviewNumber
+import io.github.lozza.tellygrid.data.hdNumber
 
 /** One channel as the TV has it tuned in. */
 data class TunedChannel(
@@ -27,13 +28,15 @@ fun matchAerialChannels(channels: List<GuideChannel>, tuned: List<TunedChannel>)
     return ours.mapNotNull { channel ->
         val number = channel.freeviewNumber
         val named = byName[aerialName(channel.name)].orEmpty()
-        // Its usual number, or else the better picture, or else the lowest number.
-        val found = named.firstOrNull { it.number == number }
-            ?: named.minWithOrNull(compareBy({ !it.name.trim().endsWith("HD", ignoreCase = true) }, { it.number }))
+        // The better picture, or else its usual number, or else the lowest number.
+        val found = named.minWithOrNull(compareBy({ !it.isHd(channel) }, { it.number != number }, { it.number }))
             ?: byNumber[number]
         found?.let { channel.id to it }
     }.toMap()
 }
+
+/** By its number as well, as some areas leave HD out of the name. */
+private fun TunedChannel.isHd(channel: GuideChannel): Boolean = name.trim().endsWith("HD", ignoreCase = true) || number == channel.hdNumber
 
 /** A channel's name without the parts that differ between areas, such as "BBC ONE N West HD". */
 internal fun aerialName(name: String): String {
