@@ -45,6 +45,15 @@ class TvRegionTest {
     }
 
     @Test
+    fun `the paid channels come straight after Freeview, then Pluto TV`() {
+        val order = TvRegion.ENGLAND_NI.applyTo(channels)
+        val lastFreeview = order.indexOfLast { it.freeviewNumber != null }
+        assertTrue(order.take(lastFreeview).all { it.freeviewNumber != null })
+        assertEquals("sky-one", order[lastFreeview + 1].id)
+        assertTrue(order.last().id.startsWith("pluto-"))
+    }
+
+    @Test
     fun `an HD number finds its channel`() {
         fun typed(number: Int, region: TvRegion = TvRegion.ENGLAND_NI) = region.applyTo(channels).let { it[channelIndexForNumber(it, number)!!].id }
         assertEquals(
@@ -53,7 +62,7 @@ class TvRegionTest {
         )
         assertEquals("channel-4", typed(110, TvRegion.WALES))
         assertEquals("bbc-four", typed(108, TvRegion.SCOTLAND))
-        assertEquals("sky-one", typed(501))
+        assertEquals("sky-one", typed(301))
     }
 
     @Test
