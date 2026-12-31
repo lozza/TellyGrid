@@ -8,7 +8,7 @@ You're welcome to copy the TellyGrid 0.9.0 beta 1 code, change it and share your
 
 The rest of this page is the full licence, and it's what counts if it ever differs from the summary above.
 
-Required Notice: Copyright 2026 lozza. Based on TellyGrid (https://github.com/lozza/TellyGrid)
+Required Notice: Copyright 2026 TellyGrid. Based on TellyGrid (https://github.com/lozza/TellyGrid)
 
 ## What it covers
 
