@@ -354,7 +354,7 @@ fun LauncherHomeScreen(
                 TopMenu(TopPage.HOME, onOpenPage, selectedRequester = menu, modifier = Modifier.onDown { toFirst() })
             }
             else -> {
-                Box(Modifier.fillMaxSize().drawBehind { drawRect(HomeBackground, alpha = 1f - down()) })
+                Box(Modifier.fillMaxSize().fades { 1f - down() }.drawBehind { drawRect(HomeBackground) })
                 val spec = with(LocalDensity.current) { remember(this) { UnderTheMenu(RowTop.toPx()) } }
                 val side = style.menuOnTheSide
                 CompositionLocalProvider(LocalBringIntoViewSpec provides spec, LocalOpenMenu provides { from -> openedFrom = from; menuOpen = true }) {
@@ -418,10 +418,10 @@ fun LauncherHomeScreen(
                     }
                 }
                 // Rows pass under the menu, so it needs something behind it.
-                Box(Modifier.fillMaxWidth().height(MenuBackingHeight).drawBehind { drawRect(MenuBacking, alpha = down()) })
+                Box(Modifier.fillMaxWidth().height(MenuBackingHeight).fades { down() }.drawBehind { drawRect(MenuBacking) })
                 if (side) {
                     // Over the page once that has moved on, and part of it at the top.
-                    Box(Modifier.width(470.dp).fillMaxHeight().drawBehind { drawRect(OpenMenuBacking, alpha = menuShown.value * down()) })
+                    Box(Modifier.width(470.dp).fillMaxHeight().fades { menuShown.value * down() }.drawBehind { drawRect(OpenMenuBacking) })
                     SideMenu(
                         onOpenPage, menu, usable = atTop || menuOpen, opened = menuOpen,
                         toContent = { fromBelow -> if (menuOpen) closeMenu() else !channelsFirst && !fromBelow && toBanner() || toFirst() },
@@ -439,7 +439,7 @@ fun LauncherHomeScreen(
                     instead = if (!side) null else ({
                         Text(
                             "Press Left for the menu", color = PaperMuted, fontSize = 12.sp, lineHeight = 16.sp,
-                            modifier = Modifier.padding(start = 12.dp, top = 6.5.dp).graphicsLayer { alpha = down() * (1f - menuShown.value) },
+                            modifier = Modifier.padding(start = 12.dp, top = 6.5.dp).graphicsLayer { alpha = ((down() - 0.75f) * 4f).coerceAtLeast(0f) * (1f - menuShown.value) },
                         )
                     }),
                 )
@@ -447,6 +447,15 @@ fun LauncherHomeScreen(
         }
     }
     }
+}
+
+/**
+ * Changes how see-through one flat thing is, without anything being drawn again. Drawing it at a new
+ * strength each time had the TV going over the whole page on every frame of a scroll.
+ */
+internal fun Modifier.fades(alpha: () -> Float): Modifier = graphicsLayer {
+    this.alpha = alpha()
+    compositingStrategy = CompositingStrategy.ModulateAlpha
 }
 
 private val OpenMenuBacking = Brush.horizontalGradient(0f to Color(0xFA1B1227), 0.56f to Color(0xF01B1227), 1f to Color(0x001B1227))

@@ -205,9 +205,9 @@ fun LauncherFavouritesScreen(
             }
         }
         Box(
-            Modifier.fillMaxWidth().height(MenuBackingHeight).drawBehind {
-                drawRect(GuideMenuBacking, alpha = if (listState.firstVisibleItemIndex > 0) 1f else (listState.firstVisibleItemScrollOffset / travel).coerceAtMost(1f))
-            },
+            Modifier.fillMaxWidth().height(MenuBackingHeight)
+                .fades { if (listState.firstVisibleItemIndex > 0) 1f else (listState.firstVisibleItemScrollOffset / travel).coerceAtMost(1f) }
+                .drawBehind { drawRect(GuideMenuBacking) },
         )
         TopMenu(TopPage.FAVOURITES, onOpenPage, selectedRequester = menu)
         Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(46.dp).background(GuideFootBacking))

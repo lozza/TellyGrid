@@ -81,7 +81,8 @@ internal fun TopMenu(
     extras: @Composable RowScope.() -> Unit = {},
 ) {
     val current = selectedRequester ?: remember { FocusRequester() }
-    Row(modifier.fillMaxWidth().padding(start = Edge, end = Edge, top = 24.dp).height(32.dp)) {
+    // In a layer of its own, so it is kept as it is while the page behind it moves.
+    Row(modifier.fillMaxWidth().graphicsLayer { }.padding(start = Edge, end = Edge, top = 24.dp).height(32.dp)) {
         Brand()
         Spacer(Modifier.width(24.dp))
         // Coming up to the menu lands on the page you're on, not whichever name is nearest.
