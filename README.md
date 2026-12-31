@@ -6,9 +6,9 @@ Freeview comes through the aerial in your TV, so if you're using a box or stick 
 
 You can [download the latest version here](https://github.com/lozza/TellyGrid/releases/latest), and it should run on anything with Android 8 or newer.
 
-[![A quick look around TellyGrid](docs/screenshots/tellygrid.webp)](https://github.com/lozza/TellyGrid/releases/download/v0.9.0-beta.1/tellygrid-beta1-video-github.mp4)
+[![A quick look around TellyGrid](docs/screenshots/tellygrid.webp)](https://www.youtube.com/watch?v=GSiuGE9c4EU)
 
-If you'd like to see more of it, you can [download the full video](https://github.com/lozza/TellyGrid/releases/download/v0.9.0-beta.1/tellygrid-beta1-video-github.mp4), which is about 45 seconds long.
+If you'd like to see more of it, you can [watch the full video on YouTube](https://www.youtube.com/watch?v=GSiuGE9c4EU), which is about 45 seconds long.
 
 ![TellyGrid Home on Android TV](docs/screenshots/home.jpg)
 
