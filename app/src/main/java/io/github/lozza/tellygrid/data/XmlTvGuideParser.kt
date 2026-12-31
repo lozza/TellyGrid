@@ -13,6 +13,8 @@ class XmlTvGuideParser {
 
     /** Programmes that haven't finished, by XMLTV channel id. */
     fun parseProgrammes(input: InputStream, now: Instant = Instant.now()): Map<String, List<Programme>> {
+        // The Guide starts at the last half hour, so what finished since then still has a place in it.
+        val keepFrom = halfHourOf(now)
         val programmes = mutableMapOf<String, MutableList<Programme>>()
         val parser = XmlPullParserFactory.newInstance().newPullParser().apply {
             setInput(input, "UTF-8")
@@ -36,7 +38,7 @@ class XmlTvGuideParser {
                         activeStop = parseTime(parser.getAttributeValue(null, "stop"))
                         // Finished programmes are skipped whole, without reading what's inside.
                         activeChannel = parser.getAttributeValue(null, "channel")
-                            ?.takeIf { activeStart != null && activeStop?.isAfter(now) == true }
+                            ?.takeIf { activeStart != null && activeStop?.isAfter(keepFrom) == true }
                         title = "Programme information unavailable"
                         description = ""
                         imageUri = null
@@ -65,7 +67,7 @@ class XmlTvGuideParser {
                     val channelId = activeChannel
                     val startsAt = activeStart
                     val endsAt = activeStop
-                    if (channelId != null && startsAt != null && endsAt != null && endsAt.isAfter(now)) {
+                    if (channelId != null && startsAt != null && endsAt != null && endsAt.isAfter(keepFrom)) {
                         programmes.getOrPut(channelId) { mutableListOf() }.add(
                             Programme(
                                 id = "$channelId-${startsAt.epochSecond}",

@@ -30,7 +30,7 @@ class SkyGuideRepository(private val context: Context) {
     private fun saved(): List<GuideChannel>? {
         if (!feedFile.exists()) return null
         val now = Instant.now()
-        val programmes = cache.read(feedFile)?.mapValues { (_, schedule) -> schedule.filter { it.endsAt > now } }
+        val programmes = cache.read(feedFile)?.mapValues { (_, schedule) -> schedule.filter { it.endsAt > halfHourOf(now) } }
             ?: runCatching { feedFile.inputStream().use { parser.parseProgrammes(it, now) } }.getOrNull()
                 ?.also { cache.write(feedFile, it) }
             ?: return null

@@ -115,8 +115,9 @@ fun listingsUnavailable(id: String, providerLabel: String, now: Instant) = Progr
     id = "$id$LISTINGS_UNAVAILABLE_SUFFIX",
     title = "Listings unavailable",
     synopsis = "Watch it on $providerLabel.",
-    startsAt = now,
-    endsAt = now.plusSeconds(24 * 60 * 60),
+    // From the left-hand edge of the Guide.
+    startsAt = halfHourOf(now),
+    endsAt = halfHourOf(now).plusSeconds(24 * 60 * 60),
 )
 
 val Programme.isListed: Boolean get() = !id.endsWith(LISTINGS_UNAVAILABLE_SUFFIX)

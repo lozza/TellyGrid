@@ -106,7 +106,8 @@ private fun TopMenuItem(page: TopPage, selected: Boolean, usable: Boolean, modif
     val bright = selected || focused
     Row(
         modifier
-            .homeFocusKey("menu:${page.name}")
+            // Home has these names down the side as well, and it's those that get the highlight back.
+            .homeFocusKey("menu:${page.name}".takeIf { usable })
             .focusProperties { canFocus = usable }
             .onFocusChanged { focused = it.isFocused }
             .clickable(enabled = usable, onClick = onClick)
@@ -155,7 +156,8 @@ internal fun SideMenu(onOpen: (TopPage) -> Unit, current: FocusRequester, toCont
     var focusedPage by remember { mutableStateOf<TopPage?>(null) }
     Column(
         modifier.width(186.dp)
-            .focusProperties { enter = { current } }
+            // Only for arrow presses, so coming back from a page can go to that page's name.
+            .focusProperties { enter = { if (it == FocusDirection.Up || it == FocusDirection.Down || it == FocusDirection.Left) current else FocusRequester.Default } }
             .focusGroup()
             .onPreviewKeyEvent { event ->
                 val down = event.key == Key.DirectionDown && focusedPage == TopPage.entries.last()

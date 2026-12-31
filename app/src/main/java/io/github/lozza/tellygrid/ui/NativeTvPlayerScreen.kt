@@ -321,7 +321,11 @@ fun NativeTvPlayerScreen(
                 modifier = Modifier.fillMaxSize(),
             )
             if (noSignal) {
-                Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
+                Column(
+                    // Above the guide when that's up.
+                    if (guideOpen) Modifier.align(Alignment.TopCenter).padding(top = 60.dp) else Modifier.align(Alignment.Center),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
                     Text("No signal", color = Paper, fontSize = 39.sp, letterSpacing = (-1.4).sp, fontWeight = FontWeight.Light)
                     Text(
                         "Check the aerial cable, or press Up or Down for another channel.",
@@ -354,6 +358,6 @@ private val GUIDE_KEYS = setOf(
 /** How long to wait before saying there is no signal, or null when the picture isn't missing. */
 internal fun noSignalDelayMillis(reason: Int?): Long? = when (reason) {
     null, TvInputManager.VIDEO_UNAVAILABLE_REASON_AUDIO_ONLY -> null
-    TvInputManager.VIDEO_UNAVAILABLE_REASON_WEAK_SIGNAL -> 3_000L
+    // Weak signal too: a tuner can say that for several seconds and then find the picture.
     else -> 10_000L
 }
