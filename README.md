@@ -1,12 +1,12 @@
 # TellyGrid
 
-TellyGrid is an Android TV and Google TV app for browsing UK TV listings and recommendations from your apps.
+TellyGrid is a free TV guide and home screen for Android TV and Google TV in the UK. It shows you what's on now, puts Freeview and your apps in one guide, and opens shows from your apps without you having to dig around for them. There are no adverts and you don't need an account.
 
 ## Download
 
-[Get the latest APK and release notes](https://github.com/lozza/TellyGrid/releases/latest)
+[Get the latest version](https://github.com/lozza/TellyGrid/releases/latest)
 
-You'll need Android TV or Google TV running Android 8 or later.
+It works on Android 8 or later.
 
 ![TellyGrid Home on Android TV](docs/screenshots/home.jpg)
 
@@ -16,41 +16,43 @@ You'll need Android TV or Google TV running Android 8 or later.
 | **Further down Home** | **Watchlist** |
 | ![Films on now and shows from your apps](docs/screenshots/home-rows.jpg) | ![Watchlist](docs/screenshots/watchlist.jpg) |
 
-There are six Home screens to choose from:
+You can choose how Home looks:
 
 ![The six Home screens](docs/screenshots/home-choices.jpg)
 
 TellyGrid isn't connected with any of the channels or apps shown. Screen images are simulated.
 
-## What’s in the app
+## What you can do with it
 
-- **Home and Watch Next** use recommendations and recent programmes that installed apps share with Android TV.
-- **Guide** shows UK listings for the channels your TV can open. Type a channel number on the remote to jump to it, or hold OK on a programme for its details. While you watch through the aerial, OK brings the guide up over the picture. TellyGrid uses the TV tuner or a link to the provider app where the device and app support it. Some choices open the provider's home screen.
-- **Watchlist** keeps the shows you want to watch, and your reminders. In the Guide or live TV, press red to add a show or green for a reminder. If your remote has no coloured buttons, hold OK. TellyGrid doesn't record.
+- **See what's on.** Home shows what's on now and later tonight, along with your apps and shows from them.
+- **Use a proper TV guide.** Type a channel number to jump to it, or hold OK on a programme to read more. If you're watching Freeview through your aerial, press OK to bring the guide up over the picture.
+- **Save things for later.** Press red to add a show to your Watchlist, or green to get a reminder. If your remote hasn't got those buttons, hold OK. It can't record programmes.
 
-TellyGrid is in beta. It's tested by hand on one TV, a Philips Freeview Play set running Android 11. Playback links, tuner support and remote shortcuts can behave differently on other TVs and boxes. The [technical notes](docs/TECHNICAL.md) list what has been checked.
+It's still a beta, and I've only got one TV to test it on, a Philips running Android 11. Some things might not work the same on yours. Some channels open the app they're in rather than going straight to the channel.
 
-BBC One and ITV1 listings are for London. **Settings → Where you live** changes the channel numbers for Scotland and Wales.
+BBC One and ITV1 show London listings for now. If you're in Scotland or Wales, set that in **Settings → Where you live** to get the right channel numbers.
 
-## Setup
+## Setting it up
 
-1. [Download the APK](https://github.com/lozza/TellyGrid/releases/latest) from Releases and open it on your TV or box to install it. Allow installs from the app you used to open the APK if Android asks.
-2. Open TellyGrid, choose where you live, and untick any apps you don't use. It offers a few free ones too, like Pluto TV. You can change this later in **Settings → What you watch on**. Then pick how Home looks: channels first or apps first, with the menu down the side or along the top. If you want the remote's **Home** button to open TellyGrid, switch on **TellyGrid** in Accessibility. Choose **Skip for now** to keep using the TV's Home button as usual. You can change it later in **Settings → Home button**.
-3. To update from alpha 8 or later, go to **Settings → App updates** and follow Android's install prompt. If Android asks, allow **Install unknown apps** for TellyGrid. For an earlier build, download the APK from Releases and open it directly.
+1. [Download the APK](https://github.com/lozza/TellyGrid/releases/latest) and open it on your TV. If Android asks, let it install apps from wherever you opened it.
+2. Tell it where you live, untick any apps you don't use, and pick the Home screen you like. You can change all of this later in Settings.
+3. If you want your remote's **Home** button to open TellyGrid, switch on **TellyGrid** in Accessibility when it asks. If you'd rather keep your TV's own home screen, choose **Skip for now**.
 
-On Android 13 or later, the TellyGrid switch in Accessibility can turn itself straight back off after sideloading. In the TV's settings, open **Apps → TellyGrid**, use the **⋮** menu to choose **Allow restricted settings**, then try again. If your TV has no **⋮** menu and you already use ADB, run this from a connected computer:
+**Updating:** on alpha 8 or later, go to **Settings → App updates**. If Android asks, allow **Install unknown apps** for TellyGrid. On anything older, download the new version and install it over the top.
+
+**If the Accessibility switch keeps turning itself off:** this happens on Android 13 and later. In your TV's settings, go to **Apps → TellyGrid**, open the **⋮** menu and choose **Allow restricted settings**, then try again. If there's no **⋮** menu and you know your way around ADB, run this from a computer:
 
 ```sh
 adb shell appops set io.github.lozza.tellygrid ACCESS_RESTRICTED_SETTINGS allow
 ```
 
-## Known issues
+## Something not working?
 
-- **Plex artwork:** A Google TV Streamer user reports green tiles in place of Plex thumbnails. [Plex report](https://github.com/lozza/TellyGrid/issues/20)
+Try **Settings → Get help** first, as it has fixes for the usual problems. If that doesn't sort it, [report it here](https://github.com/lozza/TellyGrid/issues) or ask on [r/TellyGrid](https://www.reddit.com/r/TellyGrid/). Tell me which TV or box you've got and which version of TellyGrid you're on.
 
-There's help for common problems in **Settings → Get help**, and codes to scan if you'd rather ask someone. What TellyGrid does and doesn't collect is in [Privacy](PRIVACY.md).
+One I know about: someone with a Google TV Streamer gets [green tiles instead of Plex pictures](https://github.com/lozza/TellyGrid/issues/20).
 
-If you find a problem, include your TV or box model, Android version and TellyGrid version. [Report an issue](https://github.com/lozza/TellyGrid/issues)
+You can read what TellyGrid does and doesn't collect on the [privacy page](PRIVACY.md).
 
 ## Build it yourself
 
@@ -61,4 +63,4 @@ Use JDK 17 and Android SDK 35.
 adb install -r app/build/outputs/apk/release/app-release.apk
 ```
 
-[Technical notes](docs/TECHNICAL.md) · [September 2026 development handoff](docs/HANDOFF-2026-09-27.md)
+There's more detail in the [technical notes](docs/TECHNICAL.md).
