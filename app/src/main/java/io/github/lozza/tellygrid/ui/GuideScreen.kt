@@ -419,7 +419,6 @@ internal fun okDoes(channel: GuideChannel?, programme: Programme?, onChannelName
         onChannelName -> "OK for channel options"
         programme == null -> null
         programme.opensDetailsAt(now) -> "OK to see more"
-        target is PlaybackTarget.PublishedChannel -> "OK to watch in ${target.appLabel}"
         target is PlaybackTarget.ProviderHandoff && (programme.contentUri != null || target.channelUri == null && target.terrestrialLcn == null) ->
             "OK to open ${target.provider.displayName}"
         else -> "OK to watch"
@@ -753,8 +752,8 @@ private fun ChannelName(channel: GuideChannel, selected: Boolean, highlighted: B
         Text(
             text = channel.number.toString(),
             color = if (selected) Paper else Color(0xFFCFC7DC),
-            // Longer numbers would wrap at full size: 402, or TiviMate's 2000 and up.
-            fontSize = when { channel.number > 999 -> 12.sp; channel.number > 99 -> 13.sp; else -> 15.sp },
+            // Longer numbers would wrap at full size: 402, say.
+            fontSize = if (channel.number > 99) 13.sp else 15.sp,
             fontWeight = FontWeight.Light,
             maxLines = 1,
             softWrap = false,
@@ -845,7 +844,7 @@ private fun ProgrammeTile(
     }
 }
 
-/** Stand-in entries, such as TiviMate's, span days, so their start and end mean nothing. */
+/** Stand-in entries span days, so their start and end mean nothing. */
 internal val Programme.hasTimes: Boolean
     get() = isListed && Duration.between(startsAt, endsAt) < Duration.ofHours(24)
 

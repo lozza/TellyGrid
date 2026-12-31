@@ -89,13 +89,9 @@ fun channelIndexForNumber(channels: List<GuideChannel>, number: Int): Int? {
         ?: channels.lastIndex.takeIf { it >= 0 }
 }
 
-/**
- * Whether this TV can open the channel: through the aerial, if [tunedNumbers] has it, or in an app.
- * Published channels come from an installed app, so they always can.
- */
-fun GuideChannel.canWatch(installedProviders: Set<ProviderId>, tunedNumbers: Set<Int>): Boolean = when (val target = playback) {
-    is PlaybackTarget.ProviderHandoff -> target.terrestrialLcn in tunedNumbers || target.provider.id in installedProviders
-    is PlaybackTarget.PublishedChannel -> true
+/** Whether this TV can open the channel: through the aerial, if it's one of the [tuned] ones, or in an app. */
+fun GuideChannel.canWatch(installedProviders: Set<ProviderId>, tuned: Set<String>): Boolean = when (val target = playback) {
+    is PlaybackTarget.ProviderHandoff -> id in tuned || target.provider.id in installedProviders
     is PlaybackTarget.Unavailable -> false
 }
 

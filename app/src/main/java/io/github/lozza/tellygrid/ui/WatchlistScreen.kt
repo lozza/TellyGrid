@@ -171,7 +171,7 @@ fun LauncherFavouritesScreen(
             return@Box
         }
         val listState = rememberLazyListState()
-        val scrolled by remember { derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 200 } }
+        val travel = with(LocalDensity.current) { 300.dp.toPx() }
         val spec = with(LocalDensity.current) { remember(this) { UnderTheMenu(RowTop.toPx()) } }
         val chosen = all.firstOrNull { it.card.key == highlighted } ?: all.first()
         CompositionLocalProvider(LocalBringIntoViewSpec provides spec) {
@@ -204,7 +204,11 @@ fun LauncherFavouritesScreen(
                 if (!status.isNullOrBlank()) item(key = "status") { Text(status, color = PaperMuted, fontSize = 11.sp, modifier = Modifier.padding(horizontal = Edge)) }
             }
         }
-        if (scrolled) Box(Modifier.fillMaxWidth().height(MenuBackingHeight).background(GuideMenuBacking))
+        Box(
+            Modifier.fillMaxWidth().height(MenuBackingHeight).drawBehind {
+                drawRect(GuideMenuBacking, alpha = if (listState.firstVisibleItemIndex > 0) 1f else (listState.firstVisibleItemScrollOffset / travel).coerceAtMost(1f))
+            },
+        )
         TopMenu(TopPage.FAVOURITES, onOpenPage, selectedRequester = menu)
         Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(46.dp).background(GuideFootBacking))
         KeyBar(Modifier.align(Alignment.BottomStart).padding(start = Edge, end = Edge, bottom = 19.dp), ok = if (chosen.airing?.onNow == true || chosen.feature.progress != null) "OK to watch" else "OK to open") {

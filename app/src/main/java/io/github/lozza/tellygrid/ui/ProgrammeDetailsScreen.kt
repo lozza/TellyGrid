@@ -109,7 +109,6 @@ private fun detailWatchLabel(channel: GuideChannel, programme: Programme, later:
         target.terrestrialLcn != null -> if (later) "Watch the channel" else "Watch"
         else -> "Open ${target.provider.displayName}"
     }
-    is PlaybackTarget.PublishedChannel -> "Watch in ${target.appLabel}"
     is PlaybackTarget.Unavailable -> ""
 }
 
@@ -120,6 +119,5 @@ private fun detailAvailability(channel: GuideChannel, programme: Programme): Str
         else "Plays through your aerial, or in the ${target.provider.displayName} app if it can't."
         else -> "Opens ${target.provider.displayName}. You might have to find the channel once you're there."
     }
-    is PlaybackTarget.PublishedChannel -> "Opens this channel in ${target.appLabel}."
     is PlaybackTarget.Unavailable -> target.reason
 }

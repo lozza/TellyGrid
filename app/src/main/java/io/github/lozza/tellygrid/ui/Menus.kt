@@ -1,5 +1,6 @@
 package io.github.lozza.tellygrid.ui
 
+import androidx.compose.runtime.staticCompositionLocalOf
 import java.time.LocalDate
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -70,8 +71,8 @@ internal fun TopMenu(
     onOpen: (TopPage) -> Unit,
     selectedRequester: FocusRequester? = null,
     modifier: Modifier = Modifier,
-    /** Home hides the names while its menu is down the side. The logo and clock stay. */
-    menuAlpha: () -> Float = { 1f },
+    /** Shown in place of the names on Home when its menu is down the side. */
+    instead: (@Composable () -> Unit)? = null,
     menuUsable: Boolean = true,
     /** Choosing the page you're on opens it afresh, for getting out of a page inside it. */
     reopens: Boolean = false,
@@ -84,9 +85,8 @@ internal fun TopMenu(
         Brand()
         Spacer(Modifier.width(24.dp))
         // Coming up to the menu lands on the page you're on, not whichever name is nearest.
-        Row(
-            Modifier.graphicsLayer { alpha = menuAlpha() }
-                .focusProperties { enter = { if (it == FocusDirection.Up || it == FocusDirection.Down) current else FocusRequester.Default } }
+        if (instead != null) instead() else Row(
+            Modifier.focusProperties { enter = { if (it == FocusDirection.Up || it == FocusDirection.Down) current else FocusRequester.Default } }
                 .focusGroup(),
         ) {
             TopPage.entries.forEach { item ->
@@ -109,8 +109,6 @@ private fun TopMenuItem(page: TopPage, selected: Boolean, usable: Boolean, modif
     val bright = selected || focused
     Row(
         modifier
-            // Home has these names down the side as well, and it's those that get the highlight back.
-            .homeFocusKey("menu:${page.name}".takeIf { usable })
             .focusProperties { canFocus = usable }
             .onFocusChanged { focused = it.isFocused }
             .clickable(enabled = usable, onClick = onClick)
@@ -155,16 +153,28 @@ private fun UpdateDot() {
 /** The same menu down the left of Home. [toContent] is where Right, and Down from the last name, go. */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-internal fun SideMenu(onOpen: (TopPage) -> Unit, current: FocusRequester, toContent: (down: Boolean) -> Boolean, modifier: Modifier = Modifier) {
+internal fun SideMenu(
+    onOpen: (TopPage) -> Unit,
+    current: FocusRequester,
+    usable: Boolean,
+    /** Opened on purpose, rather than highlighted because the page had nothing else on it yet. */
+    opened: Boolean,
+    toContent: (down: Boolean) -> Boolean,
+    modifier: Modifier = Modifier,
+) {
     var focusedPage by remember { mutableStateOf<TopPage?>(null) }
+    val last = remember { FocusRequester() }
+    var moved by remember { mutableStateOf(false) }
     Column(
         modifier.width(186.dp)
-            // Only for arrow presses, so coming back from a page can go to that page's name.
-            .focusProperties { enter = { if (it == FocusDirection.Up || it == FocusDirection.Down || it == FocusDirection.Left) current else FocusRequester.Default } }
+            // Up from the row below lands on the nearest name, so Down goes straight back.
+            .focusProperties { enter = { if (it == FocusDirection.Up) last else if (it == FocusDirection.Down || it == FocusDirection.Left) current else FocusRequester.Default } }
+            .onFocusChanged { if (!it.hasFocus) moved = false }
             .focusGroup()
             .onPreviewKeyEvent { event ->
-                val down = event.key == Key.DirectionDown && focusedPage == TopPage.entries.last()
-                event.type == KeyEventType.KeyDown && (down || event.key == Key.DirectionRight) && toContent(down)
+                if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                val down = event.key == Key.DirectionDown && (focusedPage == TopPage.entries.last() || !opened && !moved)
+                (down || event.key == Key.DirectionRight) && toContent(down) || false.also { moved = true }
             },
     ) {
         TopPage.entries.forEach { page ->
@@ -172,11 +182,11 @@ internal fun SideMenu(onOpen: (TopPage) -> Unit, current: FocusRequester, toCont
             // The bar and big lettering follow the highlight, and sit on Home when it's elsewhere.
             val large = focused || focusedPage == null && page == TopPage.HOME
             Row(
-                (if (page == TopPage.HOME) Modifier.focusRequester(current) else Modifier)
-                    .homeFocusKey("menu:${page.name}")
+                (if (page == TopPage.HOME) Modifier.focusRequester(current) else if (page == TopPage.entries.last()) Modifier.focusRequester(last) else Modifier)
+                    .focusProperties { canFocus = usable }
                     .onFocusChanged { if (it.isFocused) focusedPage = page else if (focusedPage == page) focusedPage = null }
-                    .clickable { if (page != TopPage.HOME) onOpen(page) }
-                    .focusable()
+                    .clickable(enabled = usable) { if (page != TopPage.HOME) onOpen(page) else toContent(false) }
+                    .focusable(usable)
                     .fillMaxWidth().height(38.dp)
                     .drawBehind {
                         if (focused) drawRect(SideGlow, topLeft = Offset(0f, 5.dp.toPx()), size = Size(size.width, 28.dp.toPx()))
@@ -199,6 +209,22 @@ internal fun SideMenu(onOpen: (TopPage) -> Unit, current: FocusRequester, toCont
 }
 
 /** A faint line between the side menu and the picture. */
+/** Opens Home's menu, given what to go back to. Null on pages where the menu is always in reach. */
+internal val LocalOpenMenu = staticCompositionLocalOf<((FocusRequester) -> Unit)?> { null }
+
+/** For the first thing in a row: Left from here opens the menu. */
+@Composable
+internal fun Modifier.leftOpensMenu(): Modifier {
+    val open = LocalOpenMenu.current ?: return this
+    val here = remember { FocusRequester() }
+    return focusRequester(here).onPreviewKeyEvent { event ->
+        if (event.key != Key.DirectionLeft) return@onPreviewKeyEvent false
+        // Held down, Left stops at the start of the row.
+        if (event.type == KeyEventType.KeyDown && event.nativeKeyEvent.repeatCount == 0) open(here)
+        true
+    }
+}
+
 @Composable
 internal fun MenuDivider(modifier: Modifier) {
     Box(

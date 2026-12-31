@@ -73,7 +73,7 @@ fun WatchingSetupScreen(
             labels = apps.installed.map { it.label }.toSet(),
         ).partition { it.free }
     }
-    val nothingYet = found.isEmpty() && tuner.numbers.isEmpty() && apps.loaded
+    val nothingYet = found.isEmpty() && tuner.channels.isEmpty() && apps.loaded
     val tiles: @Composable ColumnScope.() -> Unit = {
         TileRows(
             buildList {
@@ -129,7 +129,7 @@ private fun TileRows(tiles: List<@Composable (Modifier) -> Unit>) {
 
 @Composable
 private fun FreeviewTile(tuner: Tuner, uses: Boolean, onUsesAerial: (Boolean) -> Unit, onFindChannels: () -> Unit, modifier: Modifier) {
-    val hasChannels = tuner.numbers.isNotEmpty()
+    val hasChannels = tuner.channels.isNotEmpty()
     WatchingTile(
         title = "Freeview",
         detail = when {

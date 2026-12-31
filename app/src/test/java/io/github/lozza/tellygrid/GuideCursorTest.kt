@@ -120,11 +120,11 @@ class GuideCursorTest {
     @Test
     fun `only channels this TV can open are watchable`() {
         val iplayer = one.copy(playback = PlaybackTarget.ProviderHandoff(ProviderRegistry.bbc, "one"))
-        assertFalse(iplayer.canWatch(emptySet(), setOf(1)))
+        assertFalse(iplayer.canWatch(emptySet(), emptySet()))
         assertTrue(iplayer.canWatch(setOf(ProviderId.BBC_IPLAYER), emptySet()))
         val aerial = iplayer.copy(playback = PlaybackTarget.ProviderHandoff(ProviderRegistry.bbc, "one", terrestrialLcn = 1))
-        assertTrue(aerial.canWatch(emptySet(), setOf(1)))
-        assertFalse(aerial.canWatch(emptySet(), setOf(2)))
+        assertTrue(aerial.canWatch(emptySet(), setOf(aerial.id)))
+        assertFalse(aerial.canWatch(emptySet(), setOf("another")))
     }
 
     @Test

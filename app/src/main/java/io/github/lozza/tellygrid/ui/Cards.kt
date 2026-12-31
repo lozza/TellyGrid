@@ -1,5 +1,10 @@
 package io.github.lozza.tellygrid.ui
 
+import kotlinx.coroutines.delay
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -120,7 +125,7 @@ internal fun <T> CardRow(
             ) {
                 itemsIndexed(items, key = { _, item -> key(item) }) { index, item ->
                     CompositionLocalProvider(LocalBringIntoViewSpec provides outerSpec) {
-                        card(index, item, Modifier.onFocusChanged {
+                        card(index, item, (if (index == 0) Modifier.leftOpensMenu() else Modifier).onFocusChanged {
                             if (it.isFocused) {
                                 focusedIndex = index
                                 onFocused?.invoke(item)
@@ -173,9 +178,14 @@ private fun CardPicture(show: Show, modifier: Modifier) {
     val image by rememberRemoteImage(cardArtworkUri(show.artworkUri), maxWidth = 360, fallback = show.artworkUri)
     Box(modifier.clip(LookShape).background(PlateBrush)) {
         val picture = image
+        // One that turns up late fades in, and its name isn't put there for the moment before it does.
+        val here = remember { image != null }
+        val shown = animateFloatAsState(if (picture != null) 1f else 0f, tween(if (here) 0 else 220), label = "picture")
+        var waited by remember { mutableStateOf(show.artworkUri == null) }
+        if (!waited) LaunchedEffect(Unit) { delay(1_200); waited = true }
         if (picture != null) {
-            Image(picture, null, Modifier.fillMaxSize(), alignment = Alignment.TopCenter, contentScale = ContentScale.Crop)
-        } else {
+            Image(picture, null, Modifier.fillMaxSize().graphicsLayer { alpha = shown.value }, alignment = Alignment.TopCenter, contentScale = ContentScale.Crop)
+        } else if (waited) {
             Text(
                 show.title, color = Paper, fontSize = 16.sp, lineHeight = 19.sp, fontWeight = FontWeight.Medium, maxLines = 3,
                 overflow = TextOverflow.Ellipsis, modifier = Modifier.align(Alignment.CenterStart).padding(12.dp),

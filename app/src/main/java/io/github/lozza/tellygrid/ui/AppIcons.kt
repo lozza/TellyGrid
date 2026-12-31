@@ -33,6 +33,11 @@ internal object AppIcons {
         if (loaded.remove(packageName) != null) updates++
     }
 
+    /** Has it ready before the row it's in comes into view. */
+    suspend fun prepare(context: Context, packageName: String) {
+        if (!loaded.containsKey(packageName)) withContext(loading) { load(context.applicationContext, packageName) }
+    }
+
     @Composable
     fun remember(packageName: String): State<AppPicture?> {
         val context = LocalContext.current.applicationContext

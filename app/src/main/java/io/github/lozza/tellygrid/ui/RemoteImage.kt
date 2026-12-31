@@ -51,7 +51,7 @@ internal fun rememberRemoteImage(
     settleMillis: Long = 0,
 ): State<ImageBitmap?> {
     val context = LocalContext.current.applicationContext
-    val width = (maxWidth * LocalDensity.current.density / 2f).toInt().coerceIn(1, 1920)
+    val width = pictureWidth(maxWidth, LocalDensity.current.density)
     val image = remember(url, fallback, width) { mutableStateOf(RemoteImages.cached(url, width) ?: RemoteImages.cached(fallback, width)) }
     LaunchedEffect(image) {
         if (image.value == null && (url != null || fallback != null)) {
@@ -61,6 +61,9 @@ internal fun rememberRemoteImage(
     }
     return image
 }
+
+/** What [maxWidth] on a 1080p TV comes to on this one. */
+internal fun pictureWidth(maxWidth: Int, density: Float): Int = (maxWidth * density / 2f).toInt().coerceIn(1, 1920)
 
 @OptIn(ExperimentalCoroutinesApi::class)
 internal object RemoteImages {

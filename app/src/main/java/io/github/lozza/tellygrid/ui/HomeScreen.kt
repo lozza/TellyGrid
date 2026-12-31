@@ -1,5 +1,8 @@
 package io.github.lozza.tellygrid.ui
 
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.ui.layout.FirstBaseline
 import androidx.compose.ui.layout.layout
 import androidx.activity.compose.BackHandler
@@ -88,7 +91,6 @@ import io.github.lozza.tellygrid.data.PlaybackTarget
 import io.github.lozza.tellygrid.data.Programme
 import io.github.lozza.tellygrid.data.ProviderId
 import io.github.lozza.tellygrid.data.ProviderRegistry
-import io.github.lozza.tellygrid.data.TiviMate
 import io.github.lozza.tellygrid.data.TvPublishedProgramme
 import io.github.lozza.tellygrid.data.TvPublishedRecommendations
 import io.github.lozza.tellygrid.data.asFavourite
@@ -215,13 +217,7 @@ fun LauncherHomeScreen(
                     show("bbc:${episode.id}", episode.asFavourite(), episode.subtitle?.let(::plainDates), episode.artworkUri) { onOpenBbcIplayerEpisode(episode) }
                 }),
             )
-            // TiviMate gets its row from the channels it publishes, whether or not it is pinned to Home.
-            TiviMate.packageNames.firstNotNullOfOrNull(installedByPackage::get)?.let { app ->
-                add(HomeRow("TiviMate", TiviMate.recommendations(publishedRecommendations).take(20).mapIndexed { index, item ->
-                    show("tivimate:$index", item.asFavourite(app.label), item.description, item.artworkUri) { onOpenPublishedProgramme(item) }
-                }))
-            }
-            apps.filterNot { it.packageName in TiviMate.packageNames }.forEach { app ->
+            apps.forEach { app ->
                 add(HomeRow(app.label, publishedRecommendations.preview.filter { it.packageName == app.packageName }.take(12).mapIndexed { index, item ->
                     show("${app.packageName}:$index", item.asFavourite(app.label), item.description, item.artworkUri) { onOpenPublishedProgramme(item) }
                 }))
@@ -269,9 +265,17 @@ fun LauncherHomeScreen(
     fun focusFirst() = runCatching { first.requestFocus() }.isSuccess || runCatching { menu.requestFocus() }.isSuccess
     val atTop by remember { derivedStateOf { listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset < 60 } }
     var onFirst by remember { mutableStateOf(false) }
+    // Left from the start of any row opens the menu, and leaving it goes back to that row.
+    var menuOpen by remember { mutableStateOf(false) }
+    var openedFrom by remember { mutableStateOf<FocusRequester?>(null) }
+    fun closeMenu(): Boolean {
+        menuOpen = false
+        return openedFrom?.let { runCatching { it.requestFocus() }.isSuccess } == true || toFirst()
+    }
+    LaunchedEffect(menuOpen) { if (menuOpen) menu.requestWhenReady() }
     // Back goes to the first thing on Home, however far down the page it is pressed.
     BackHandler {
-        if (atTop && onFirst) onLeave() else scope.launch {
+        if (menuOpen) closeMenu() else if (atTop && onFirst) onLeave() else scope.launch {
             focus.stopRestoring()
             listState.scrollToItem(0)
             withFrameNanos { }
@@ -305,8 +309,23 @@ fun LauncherHomeScreen(
         }
     }
 
-    val scrolled by remember { derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 300 } }
-    val down = animateFloatAsState(if (scrolled) 1f else 0f, tween(250), label = "scrolled")
+    // How far from the top, from 0 to 1. Everything that changes on the way down follows the page
+    // itself, where changing by the clock left the background a beat behind it.
+    val travel = with(LocalDensity.current) { 420.dp.toPx() }
+    val down = remember(listState, travel) { { if (listState.firstVisibleItemIndex > 0) 1f else (listState.firstVisibleItemScrollOffset / travel).coerceAtMost(1f) } }
+    val menuShown = animateFloatAsState(if (menuOpen) 1f else 0f, tween(180), label = "menu")
+
+    // The first few rows below have their pictures ready, rather than filling in as they slide up.
+    val context = LocalContext.current.applicationContext
+    val density = LocalDensity.current.density
+    LaunchedEffect(rowsAfterApps, apps) {
+        delay(1_500)
+        apps.take(6).forEach { AppIcons.prepare(context, it.packageName) }
+        rowsAfterApps.take(4).flatMap { it.shows.take(5) }.forEach { show ->
+            RemoteImages.load(context, cardArtworkUri(show.artworkUri), pictureWidth(360, density))
+            RemoteImages.load(context, show.logoUri, pictureWidth(160, density))
+        }
+    }
 
     CompositionLocalProvider(LocalHomeFocus provides focus) {
     Box(
@@ -335,10 +354,10 @@ fun LauncherHomeScreen(
                 TopMenu(TopPage.HOME, onOpenPage, selectedRequester = menu, modifier = Modifier.onDown { toFirst() })
             }
             else -> {
-                Box(Modifier.fillMaxSize().graphicsLayer { alpha = 1f - down.value }.background(HomeBackground))
+                Box(Modifier.fillMaxSize().drawBehind { drawRect(HomeBackground, alpha = 1f - down()) })
                 val spec = with(LocalDensity.current) { remember(this) { UnderTheMenu(RowTop.toPx()) } }
                 val side = style.menuOnTheSide
-                CompositionLocalProvider(LocalBringIntoViewSpec provides spec) {
+                CompositionLocalProvider(LocalBringIntoViewSpec provides spec, LocalOpenMenu provides { from -> openedFrom = from; menuOpen = true }) {
                     LazyColumn(state = listState, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 40.dp)) {
                         item(key = "top") {
                             Box(Modifier.fillMaxWidth().height(540.dp).scrollsAsOne()) {
@@ -370,19 +389,16 @@ fun LauncherHomeScreen(
                                         }
                                     }
                                 } else {
-                                    Carousel(slides, side, menu, banner)
+                                    Carousel(slides, side, banner, onDown = ::toFirst)
                                     RowHeading("Apps", Modifier.offset(Edge, FirstRowTop))
                                     appRow(Modifier.offset(y = FirstRowTop + 30.dp))
                                 }
-                                if (side) {
-                                    SideMenu(onOpenPage, menu, toContent = { down -> !channelsFirst && !down && toBanner() || toFirst() }, modifier = Modifier.offset(Edge, 91.dp))
-                                    MenuDivider(Modifier.offset(250.dp, 98.dp).height(216.dp))
-                                }
+                                if (side) MenuDivider(Modifier.offset(250.dp, 98.dp).height(216.dp))
                             }
                         }
                         if (channelsFirst && apps.isNotEmpty()) homeRow("apps", "Apps") { appRow(Modifier) }
                         if (!tvListingsAllowed) homeRow("suggestions", "What your apps suggest") {
-                            LookButton("Show it on Home", onRequestTvListingsPermission, Modifier.padding(start = Edge).homeFocusKey("suggestions"))
+                            LookButton("Show it on Home", onRequestTvListingsPermission, Modifier.padding(start = Edge).leftOpensMenu().homeFocusKey("suggestions"))
                         }
                         rowsAfterApps.forEach { row ->
                             homeRow(row.shows.first().key.substringBefore(':') + row.title, row.title) {
@@ -391,8 +407,8 @@ fun LauncherHomeScreen(
                         }
                         homeRow("browse", "Browse") {
                             Row(Modifier.fillMaxWidth().padding(horizontal = Edge), horizontalArrangement = Arrangement.spacedBy(CardGap)) {
-                                listOf("Live TV" to GuideFilter.ALL, "Films" to GuideFilter.MOVIES, "Sport" to GuideFilter.SPORT, "Kids" to GuideFilter.KIDS).forEach { (label, filter) ->
-                                    BrowseTile(label, { onBrowse(filter) }, Modifier.weight(1f).homeFocusKey("browse:$label"))
+                                listOf("Live TV" to GuideFilter.ALL, "Films" to GuideFilter.MOVIES, "Sport" to GuideFilter.SPORT, "Kids" to GuideFilter.KIDS).forEachIndexed { index, (label, filter) ->
+                                    BrowseTile(label, { onBrowse(filter) }, Modifier.weight(1f).then(if (index == 0) Modifier.leftOpensMenu() else Modifier).homeFocusKey("browse:$label"))
                                 }
                             }
                         }
@@ -402,13 +418,30 @@ fun LauncherHomeScreen(
                     }
                 }
                 // Rows pass under the menu, so it needs something behind it.
-                Box(Modifier.fillMaxWidth().height(MenuBackingHeight).graphicsLayer { alpha = down.value }.background(MenuBacking))
+                Box(Modifier.fillMaxWidth().height(MenuBackingHeight).drawBehind { drawRect(MenuBacking, alpha = down()) })
+                if (side) {
+                    // Over the page once that has moved on, and part of it at the top.
+                    Box(Modifier.width(470.dp).fillMaxHeight().drawBehind { drawRect(OpenMenuBacking, alpha = menuShown.value * down()) })
+                    SideMenu(
+                        onOpenPage, menu, usable = atTop || menuOpen, opened = menuOpen,
+                        toContent = { fromBelow -> if (menuOpen) closeMenu() else !channelsFirst && !fromBelow && toBanner() || toFirst() },
+                        modifier = Modifier.offset(Edge, 91.dp).graphicsLayer {
+                            alpha = maxOf(1f - 2.5f * down(), menuShown.value).coerceAtLeast(0f)
+                            translationX = -16.dp.toPx() * (1f - menuShown.value) * down()
+                        },
+                    )
+                }
                 TopMenu(
                     TopPage.HOME, onOpenPage, selectedRequester = if (side) null else menu,
-                    modifier = Modifier.onDown { !channelsFirst && toBanner() || toFirst() },
-                    menuAlpha = { if (side) down.value else 1f },
-                    // Up goes to the row above first. Back is the quick way up from further down.
-                    menuUsable = !side && atTop,
+                    modifier = Modifier.onDown { if (menuOpen) closeMenu() else !channelsFirst && toBanner() || toFirst() },
+                    // Up goes to the row above first.
+                    menuUsable = !side && (atTop || menuOpen),
+                    instead = if (!side) null else ({
+                        Text(
+                            "Press Left for the menu", color = PaperMuted, fontSize = 12.sp, lineHeight = 16.sp,
+                            modifier = Modifier.padding(start = 12.dp, top = 6.5.dp).graphicsLayer { alpha = down() * (1f - menuShown.value) },
+                        )
+                    }),
                 )
             }
         }
@@ -416,6 +449,7 @@ fun LauncherHomeScreen(
     }
 }
 
+private val OpenMenuBacking = Brush.horizontalGradient(0f to Color(0xFA1B1227), 0.56f to Color(0xF01B1227), 1f to Color(0x001B1227))
 internal val MenuBackingHeight = 104.dp
 internal val MenuBacking = Brush.verticalGradient(0f to Color(0xFF21162E), 0.55f to Color(0xFF23172F), 1f to Color(0x0023172F))
 
@@ -427,6 +461,10 @@ internal val GuideFootBacking = Brush.verticalGradient(0f to Color(0x00412B50), 
 /** Brings a row to just under the menu, and the whole of the first screen back at the top. */
 @OptIn(ExperimentalFoundationApi::class)
 internal class UnderTheMenu(private val rowTop: Float) : BringIntoViewSpec {
+    // Slower than usual, as this moves most of a screen at once.
+    @Deprecated("Only until Compose has another way to set it")
+    override val scrollAnimationSpec: AnimationSpec<Float> = spring(stiffness = 190f)
+
     override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float =
         if (size >= containerSize * 0.9f) offset else offset - rowTop
 }
@@ -533,7 +571,8 @@ private const val SLIDE_SECONDS = 8
 
 /** What's on now, changing by itself. Highlighted, it stays put, and Left and Right step through. */
 @Composable
-private fun BoxScope.Carousel(slides: List<Feature>, side: Boolean, menu: FocusRequester, banner: FocusRequester) {
+private fun BoxScope.Carousel(slides: List<Feature>, side: Boolean, banner: FocusRequester, onDown: () -> Boolean) {
+    val openMenu = LocalOpenMenu.current
     // Saved, so coming back from a show returns to the slide it was opened from.
     var index by rememberSaveable { mutableIntStateOf(0) }
     var shownTitle by remember { mutableStateOf<String?>(null) }
@@ -578,9 +617,10 @@ private fun BoxScope.Carousel(slides: List<Feature>, side: Boolean, menu: FocusR
                 if (event.type != KeyEventType.KeyDown) false else when (event.key) {
                     Key.DirectionRight -> { if (slides.size > 1) index = (index + 1) % slides.size; true }
                     Key.DirectionLeft -> {
-                        if (side) runCatching { menu.requestFocus() } else if (slides.size > 1) index = (index - 1 + slides.size) % slides.size
+                        if (side) openMenu?.invoke(banner) else if (slides.size > 1) index = (index - 1 + slides.size) % slides.size
                         true
                     }
+                    Key.DirectionDown -> onDown()
                     else -> false
                 }
             }

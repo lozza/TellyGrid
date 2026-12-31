@@ -50,7 +50,9 @@ import io.github.lozza.tellygrid.playback.InstalledTvApp
 import io.github.lozza.tellygrid.playback.LaunchResult
 import io.github.lozza.tellygrid.playback.OverAppsGuide
 import io.github.lozza.tellygrid.playback.NativeTvChannel
+import io.github.lozza.tellygrid.playback.TunedChannel
 import io.github.lozza.tellygrid.playback.Tuner
+import io.github.lozza.tellygrid.playback.matchAerialChannels
 import io.github.lozza.tellygrid.playback.TvApps
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -111,7 +113,8 @@ fun UnifiedGuideApp(
     onLauncherAppOrderChanged: (List<String>) -> Unit,
     hiddenWatchNextPackages: Set<String>,
     onToggleWatchNextApp: (String) -> Unit,
-    onResolveNativeChannel: (Int) -> NativeTvChannel?,
+    /** What to open on the tuner for one of its channels, with the number we know it by. */
+    onTune: (TunedChannel, Int) -> NativeTvChannel?,
     tuner: Tuner,
     onAppUsed: (packageName: String, used: Boolean) -> Unit,
     /** "What you watch on", opened from Settings. */
@@ -245,26 +248,18 @@ fun UnifiedGuideApp(
     val unused = guideSettings.unusedPackages
     val usedProviderApps = remember(linkedProviderApps, unused) { linkedProviderApps.filterValues { it.packageName !in unused } }
     val usedApps = remember(installedApps, unused) { installedApps.filter { it.packageName !in unused } }
-    val tunedNumbers = if (guideSettings.usesAerial) tuner.numbers else emptySet()
-    fun resolveNativeChannel(number: Int): NativeTvChannel? = if (guideSettings.usesAerial) onResolveNativeChannel(number) else null
+    val aerial = remember(channels, tuner, guideSettings.usesAerial) {
+        if (guideSettings.usesAerial) matchAerialChannels(channels, tuner.channels) else emptyMap()
+    }
+    fun onAerial(channel: GuideChannel): NativeTvChannel? = aerial[channel.id]?.let { onTune(it, channel.freeviewNumber ?: it.number) }
     // Choosing a channel only to be told the app isn't installed is no use to anyone, so those are
     // left out unless asked for. Nothing is left out until the TV has said what is installed.
-    val watchable = remember(channels, usedProviderApps, tunedNumbers, apps.loaded, tuner.checked, guideSettings.showAllChannels) {
+    val watchable = remember(channels, usedProviderApps, aerial, apps.loaded, tuner.checked, guideSettings.showAllChannels) {
         if (guideSettings.showAllChannels || !apps.loaded || !tuner.checked) channels
-        else channels.filter { it.canWatch(usedProviderApps.keys, tunedNumbers) }
+        else channels.filter { it.canWatch(usedProviderApps.keys, aerial.keys) }
     }
     val shownOnHome = remember(watchable, guideSettings) {
         watchable.forGuideSettings(guideSettings.copy(filter = GuideFilter.ALL, providerFilter = null))
-    }
-    // TiviMate's published channels join the Guide (not Home's live shelves).
-    val guideChannels = remember(channels, publishedRecommendations, installedApps) {
-        // Wait for the main channels, or the guide would open on TiviMate and forget its place.
-        if (channels.isEmpty()) return@remember emptyList()
-        val tiviMateInstalled = installedApps.any { it.packageName in io.github.lozza.tellygrid.data.TiviMate.packageNames }
-        channels + io.github.lozza.tellygrid.data.TiviMate.guideChannels(publishedRecommendations, tiviMateInstalled)
-    }
-    val watchableGuideChannels = remember(guideChannels, watchable) {
-        if (watchable.size == channels.size) guideChannels else watchable + guideChannels.drop(channels.size)
     }
     LaunchedEffect(shownOnHome) { OverAppsGuide.channels = shownOnHome }
     // An app OK was held on, on Home or Apps, and the one being moved along the row.
@@ -323,7 +318,7 @@ fun UnifiedGuideApp(
                     return
                 }
                 val resolved = if (programme.contentUri == null) {
-                    target.terrestrialLcn?.let(::resolveNativeChannel)
+                    onAerial(channel)
                 } else {
                     null
                 }
@@ -339,7 +334,6 @@ fun UnifiedGuideApp(
                 OverAppsGuide.opened(channel.id)
                 report(launchProviderTarget(programmeTarget))
             }
-            is PlaybackTarget.PublishedChannel -> report(onLaunchPublishedProgramme(target.programme))
             is PlaybackTarget.Unavailable -> showProblem(target.reason)
         }
     }
@@ -349,7 +343,7 @@ fun UnifiedGuideApp(
         val current = channels.firstOrNull { it.id == nativeGuideChannelId } ?: return
         val shown = channels.filter { it.id == current.id || it.id !in guideSettings.hiddenChannelIds }
         for (next in tunerChannelsFrom(shown, current, step)) {
-            val resolved = next.freeviewNumber?.let(::resolveNativeChannel) ?: continue
+            val resolved = onAerial(next) ?: continue
             nativeChannel = resolved
             nativeGuideChannelId = next.id
             return
@@ -366,12 +360,12 @@ fun UnifiedGuideApp(
         if (programme.opensDetailsAt(now)) details = channel to programme else launch(channel, programme)
     }
 
-    val tunerChannels = remember(channels, tunedNumbers, guideSettings.hiddenChannelIds) {
-        channels.filter { it.id !in guideSettings.hiddenChannelIds && it.freeviewNumber in tunedNumbers }.sortedBy { it.freeviewNumber }
+    val tunerChannels = remember(channels, aerial, guideSettings.hiddenChannelIds) {
+        channels.filter { it.id !in guideSettings.hiddenChannelIds && it.id in aerial }.sortedBy { it.freeviewNumber }
     }
 
     fun watchNativeChannel(channel: GuideChannel) {
-        val resolved = channel.freeviewNumber?.let(::resolveNativeChannel)
+        val resolved = onAerial(channel)
             ?: return showProblem("${channel.name} wouldn't open")
         nativeChannel = resolved
         nativeGuideChannelId = channel.id
@@ -565,8 +559,8 @@ fun UnifiedGuideApp(
                 onOpenPage = ::open,
             )
             TopPage.SEARCH -> {
-                val searchable = remember(watchableGuideChannels, guideSettings) {
-                    watchableGuideChannels.forGuideSettings(guideSettings.copy(filter = GuideFilter.ALL, providerFilter = null))
+                val searchable = remember(watchable, guideSettings) {
+                    watchable.forGuideSettings(guideSettings.copy(filter = GuideFilter.ALL, providerFilter = null))
                 }
                 saveableStateHolder.SaveableStateProvider("search$searchVisit") { GuideSearchScreen(
                     channels = searchable,
@@ -586,8 +580,8 @@ fun UnifiedGuideApp(
                 installedApps = installedApps,
                 suggestedApps = suggestedApps,
                 selections = selections,
-                channels = guideChannels,
-                openableChannels = remember(watchableGuideChannels) { watchableGuideChannels.map { it.id }.toSet() },
+                channels = channels,
+                openableChannels = remember(watchable) { watchable.map { it.id }.toSet() },
                 guideSettings = guideSettings,
                 appsInUse = remember(apps, linkedProviderApps, unused) { watchingApps(apps, linkedProviderApps).count { it.packageName !in unused } },
                 onSelect = onProviderSelected,
@@ -620,11 +614,11 @@ fun UnifiedGuideApp(
                 onOpenPage = ::open,
             ) }
             TopPage.GUIDE -> {
-                val visibleChannels = remember(watchableGuideChannels, visibleSettings) { watchableGuideChannels.forGuideSettings(visibleSettings) }
+                val visibleChannels = remember(watchable, visibleSettings) { watchable.forGuideSettings(visibleSettings) }
                 GuideScreen(
                     channels = visibleChannels,
                     loading = channels.isEmpty(),
-                    nothingToWatch = watchableGuideChannels.isEmpty(),
+                    nothingToWatch = watchable.isEmpty(),
                     status = guideStatus,
                     settings = visibleSettings,
                     onOpenPage = ::open,
@@ -634,7 +628,7 @@ fun UnifiedGuideApp(
                     onToggleFavouriteChannel = { onFavouriteChanged(it.id) },
                     onHideChannel = { onChannelVisibilityChanged(it.id) },
                     onOpenFilter = { showingFilter = true },
-                    onClearFilters = { if (watchableGuideChannels.isEmpty()) openWatchingSetup() else clearFilters() },
+                    onClearFilters = { if (watchable.isEmpty()) openWatchingSetup() else clearFilters() },
                     // A look at Sport or Movies shouldn't move the guide's own remembered place.
                     position = remember(browseFilter) { if (browseFilter == null) guidePosition else GuidePosition() },
                     onMoved = { channelId, programmeId, windowStart ->
@@ -648,8 +642,8 @@ fun UnifiedGuideApp(
                 )
                 if (showingFilter) {
                     // Only what there is something to see for.
-                    val everything = remember(watchableGuideChannels, guideSettings) {
-                        watchableGuideChannels.forGuideSettings(guideSettings.copy(filter = GuideFilter.ALL, providerFilter = null))
+                    val everything = remember(watchable, guideSettings) {
+                        watchable.forGuideSettings(guideSettings.copy(filter = GuideFilter.ALL, providerFilter = null))
                     }
                     val filters = remember(everything, visibleSettings) {
                         GuideFilter.entries.filter { filter ->
