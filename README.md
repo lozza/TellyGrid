@@ -2,6 +2,8 @@
 
 TellyGrid is a free TV guide and home screen for Android TV and Google TV that I've been making for people in the UK. It brings Freeview and your streaming apps together in one place, so you can see what's on and open it without having to dig through each app to find it. There aren't any adverts and you don't need to make an account.
 
+Freeview comes through the aerial in your TV, so if you're using a box or stick that doesn't have one, you'll just see the channels that your apps can open instead.
+
 You can [download the latest version here](https://github.com/lozza/TellyGrid/releases/latest), and it should run on anything with Android 8 or newer.
 
 ![TellyGrid Home on Android TV](docs/screenshots/home.jpg)
@@ -22,7 +24,7 @@ TellyGrid isn't connected with any of the channels or apps shown, and the screen
 
 When you turn it on you'll see what's on now and later tonight, along with your apps and some of the shows from them.
 
-The TV guide works a lot like the one on a Sky or Virgin box, so you can type in a channel number to go straight to it, or hold OK on a programme if you want to read more about it. If you're watching Freeview through your aerial, you can press OK to bring the guide up and see what else is on while your programme carries on behind it.
+The TV guide works a lot like the one on a Sky or Virgin box, so you can type in a channel number to go straight to it, or hold OK on a programme if you want to read more about it. If you're watching Freeview in TellyGrid, you can press OK to bring the guide up and see what else is on while your programme carries on behind it. You can do the same over apps like NOW, but you'll need to switch TellyGrid on in your TV's Accessibility settings first, and then choose a button for it in Settings, under Remote buttons.
 
 If you spot something you want to watch another time, the red button adds it to your Watchlist and the green one sets a reminder, and you can hold OK instead if your remote doesn't have those buttons. It can't record anything though.
 
@@ -32,7 +34,7 @@ BBC One and ITV1 only have London listings at the moment. If you're in Scotland 
 
 ## Setting it up
 
-1. [Download the APK](https://github.com/lozza/TellyGrid/releases/latest) and open it on your TV. Android might ask if you're happy to install apps from wherever you opened it, and you'll need to say yes to that.
+1. You'll need to get [the APK](https://github.com/lozza/TellyGrid/releases/latest) onto your TV and open it, and the easiest way to do that is with an app like Downloader or Send Files to TV. Android might ask if you're happy to install apps from wherever you opened it, and you'll need to say yes to that.
 2. The first time you open TellyGrid it'll ask where you live, which apps you use and how you want your home screen to look. You can change any of it later in Settings, so don't worry too much about getting it right.
 3. If you'd like the Home button on your remote to open TellyGrid, you'll need to turn TellyGrid on in your TV's Accessibility settings when it asks. If you'd rather keep your TV's own home screen you can just skip that bit.
 
