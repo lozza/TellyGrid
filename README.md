@@ -8,13 +8,19 @@ TellyGrid is an Android TV and Google TV app for browsing UK TV listings and rec
 
 You'll need Android TV or Google TV running Android 8 or later.
 
-![TellyGrid Home on Android TV](docs/screenshots/home.png)
+![TellyGrid Home on Android TV](docs/screenshots/home.jpg)
 
-| Home rows | Guide |
+| TV guide | Guide over live TV |
 | --- | --- |
-| ![Watch next and app rows](docs/screenshots/home-rows.png) | ![TV guide](docs/screenshots/guide.png) |
-| **Apps** | **Settings** |
-| ![Installed apps](docs/screenshots/apps.png) | ![Settings](docs/screenshots/settings.png) |
+| ![TV guide](docs/screenshots/guide.jpg) | ![The guide over live TV](docs/screenshots/guide-over-live-tv.jpg) |
+| **Further down Home** | **Watchlist** |
+| ![Films on now and shows from your apps](docs/screenshots/home-rows.jpg) | ![Watchlist](docs/screenshots/watchlist.jpg) |
+
+There are six Home screens to choose from:
+
+![The six Home screens](docs/screenshots/home-choices.jpg)
+
+TellyGrid isn't connected with any of the channels or apps shown. Screen images are simulated.
 
 ## What’s in the app
 
